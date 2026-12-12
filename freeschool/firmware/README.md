@@ -1,29 +1,28 @@
-# Poprawka ekranu UNO R4: polecenia z serwera
+# Kod płytek: polecenia z serwera
 
-Dotyczy repo sprzętowego [Jakub-Sie/Hackathon-12.12.2026-hardware](https://github.com/Jakub-Sie/Hackathon-12.12.2026-hardware), `src/ekran/main.cpp` (gałąź `main`, commit `cc14ecd`).
+Kod płytek jest w repo sprzętowym [Jakub-Sie/Hackathon-12.12.2026-hardware](https://github.com/Jakub-Sie/Hackathon-12.12.2026-hardware).
+Na gałęzi `main` są obsługa serwera w ekranie UNO R4 i poprawki komunikacji stacja → most → ekran
+(Wi-Fi bez usypiania, suma kontrolna na przewodzie, timeout 15 s).
 
-- `uno_r4_ekran/main.cpp`: cały plik, wgrywa się w miejsce `src/ekran/main.cpp`.
-- `ekran-serwer.patch`: ta sama zmiana jako łatka (`git apply ekran-serwer.patch` w repo sprzętowym).
+| Płytka | Gałąź | Wgranie |
+|---|---|---|
+| UNO R4 + TFT (ekran) | `main` | `pio run -e uno_r4_ekran -t upload` |
+| stacja Nano 33 BLE | `main` | `pio run -e nano33ble_stacja -t upload` |
+| most ESP8266 | `main` | `pio run -e esp8266_most -t upload` |
+| opaska Nano 33 BLE | `main` | `pio run -e nano33ble -t upload` |
+| wykonawca ESP8266 | `jakub` | `pio run -e esp8266 -t upload` |
 
-Kompilacja sprawdzona w PlatformIO (`uno_r4_ekran`): RAM 25,3%, Flash 26,9%. Na sprzęcie jeszcze nie była testowana.
+Stacja i most muszą mieć wgraną tę samą wersję: przewód działa teraz na 9600 bodów z sumą kontrolną.
 
-## Co robi
+## Protokół z serwerem
 
 | Kierunek | Wiadomość | Uwagi |
 |---|---|---|
-| UNO → USB | `S,…` / `O,…` | bez zmian, każda linia ze stacji (UDP z mostu albo przewód D0) |
+| UNO → USB | `S,…` / `O,…` | każda linia ze stacji (UDP z mostu, już bez sumy kontrolnej) |
 | USB → UNO | `K,<grzanie>,<okno>,<wentylator>,<przerwa>` | co 2 s z `scripts/most.mjs --serial` |
 | UDP → UNO | `K,…` | to samo z `scripts/most.mjs --udp` (laptop w sieci `RownowagaKlasy`) |
-| wykonawca → UNO (UDP 4210) | `E` | pytanie co sekundę (gałąź `jakub`, `src/wykonawca`) |
+| wykonawca → UNO (UDP 4210) | `E` | pytanie co sekundę |
 | UNO → wykonawca | `K,…` | polecenie serwera; gdy serwer milczy > 15 s, decyzja lokalna |
 
-Decyzja lokalna działa jak w centrali:
-- okno: tak, jak zdecydowała stacja;
-- nagrzewnica: włącza się poniżej 19 °C i wyłącza powyżej 20,5 °C, nigdy przy otwartym oknie.
-
-Na ekranie:
-- zielona kropka obok „Rownowaga Klasy” oznacza, że przychodzą polecenia z serwera;
-- linia „okno” pokazuje, co robi wykonawca (powód „serwer”, gdy steruje serwer).
-
-Wykonawca ESP8266 nie wymaga zmian: czyta `K,%d,%d`, a dalsze pola pomija. Wentylator z linii K jest
-na przyszłość (przekaźnik). Dziś silnik na D3 wykonawcy robi za okno.
+Decyzja lokalna: okno tak, jak zdecydowała stacja; nagrzewnica poniżej 19 °C (wyłączona powyżej 20,5 °C,
+nigdy przy otwartym oknie). Zielona kropka w nagłówku ekranu oznacza, że przychodzą polecenia z serwera.

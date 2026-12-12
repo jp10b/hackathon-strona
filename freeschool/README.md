@@ -162,16 +162,16 @@ W odczycie możesz też wysłać faktyczny stan wentylatora (`"fan_on": true`). 
 
 ### Widok szkoły (3D)
 
-Po zalogowaniu (`/dashboard`) ekran „Wybierz klasę” pokazuje model 3D szkoły na tle rzutu (`SchoolModel` → `src/components/school/SchoolScene.tsx`, three.js + react-three-fiber). Każda klasa to makieta sali, która reaguje na dane na żywo:
+Po zalogowaniu (`/dashboard`) ekran „Wybierz klasę” pokazuje izometryczny model 3D szkoły w stylu planu technicznego (`SchoolModel` → `src/components/school/SchoolScene.tsx`, three.js + react-three-fiber, kamera ortograficzna). Kolory z Blendera są zastąpione paletą „blueprint”: bryły w odcieniach granatu tła, krawędzie kreślone białą linią (długie mocno, drobiazgi cienko), uczniowie jako białe figurki. Każda klasa to makieta sali, która reaguje na dane na żywo:
 
-- cokół sali ma kolor stanu: złoty to równowaga, niebieski przechył w stronę „za mało”, czerwony w stronę „za dużo”. Przy indeksie poniżej 60% cokół pulsuje;
+- podłoga ma kolor stanu: złoty to równowaga, niebieski przechył w stronę „za mało”, czerwony w stronę „za dużo”. Przy indeksie poniżej 60% podłoga pulsuje. Sala offline pokazuje ostatni znany stan, przygaszony, a sala bez żadnych danych jest samym przerywanym konturem;
 - okno otwiera się, kaloryfer świeci przy włączonym ogrzewaniu, wiatrak kręci się przy `fan_on`, a żaluzje zewnętrzne opadają według `blinds_pct`;
-- przy ostrym świetle na podłodze pojawia się plama słońca, przy dusznym powietrzu w sali unosi się mgiełka, a przy hałasie rozchodzą się czerwone fale;
+- przy ostrym świetle na podłodze pojawia się plama słońca, przy dusznym powietrzu w sali unosi się mgiełka, a przy hałasie rozchodzą się białe fale;
 - uczniów w ławkach jest tylu, ile wynika z `occupancy`. Przy złej postawie garbią się nad ławką albo odchylają, przy chaosie kręcą się i rozglądają.
 
-Kliknięcie sali (albo jej etykiety) przybliża kamerę i otwiera panel tej klasy. Obok modelu jest lista klas, która działa też na telefonie i z czytnikiem ekranu. W wąskim panelu sale układają się w 2 kolumny, w szerokim w 3.
+Kliknięcie sali (albo jej etykiety) przybliża kamerę i otwiera panel tej klasy. Obok modelu jest lista klas, która działa też na telefonie i z czytnikiem ekranu. Układ sal dobiera się do proporcji panelu: w szerokim zwykła siatka, w węższym „szachownica” rzędami w głąb ekranu. Wygrywa ten, w którym makieta wychodzi największa.
 
-**Model sali** (`public/models/classroom.glb`, ok. 840 KB, kompresja meshopt) jest generowany w Blenderze skryptem `blender/classroom.py`: parkiet w jodełkę, boazeria, tablica z rysunkami kredą, okno w stalowych ramach z żaluzją zewnętrzną, regał z książkami, biurko nauczyciela, ławki, krzesła i rośliny. Strona steruje tylko nazwanymi węzłami: `Sash_L`/`Sash_R`, `Blind_0…8`, `Radiator`, `Fan_Rotor` i wzorem ucznia `Student` → `Student_Torso` → `Student_Head` (materiały `Shirt` i `Hair` dostają kolory w kodzie). Po zmianie skryptu uruchom go w Blenderze 5.x (konsola Pythona):
+**Model sali** (`public/models/classroom.glb`, ok. 840 KB, kompresja meshopt) jest generowany w Blenderze skryptem `blender/classroom.py`: parkiet w jodełkę, boazeria, tablica z rysunkami kredą, okno w stalowych ramach z żaluzją zewnętrzną, regał z książkami, biurko nauczyciela, ławki, krzesła i rośliny. Strona steruje tylko nazwanymi węzłami: `Sash_L`/`Sash_R`, `Blind_0…8`, `Radiator`, `Fan_Rotor` i wzorem ucznia `Student` → `Student_Torso` → `Student_Head` (materiały rozpoznawane są po nazwach: `Floor*` to podłoga, `Glass` to szyba, `Chalkboard` to tablica itd.). Po zmianie skryptu uruchom go w Blenderze 5.x (konsola Pythona):
 
 ```python
 exec(open("/ścieżka/do/freeschool/blender/classroom.py").read())
@@ -368,9 +368,9 @@ npm run most -- --serial /dev/cu.usbmodem1101 --key <klucz>
 npm run most -- --udp --key <klucz> --url http://localhost:3000
 ```
 
-**Na UNO trzeba wgrać poprawiony ekran:** `firmware/uno_r4_ekran/main.cpp` zastępuje `src/ekran/main.cpp`. Jest też łatka `firmware/ekran-serwer.patch` (do zastosowania przez `git apply`, względem `cc14ecd`). Wgranie: `pio run -e uno_r4_ekran -t upload`. Bez poprawki pomiary i tak trafiają na serwer, ale wykonawca nie dostanie poleceń.
+**Na płytki wgrywa się kod z `main` repo sprzętowego** (wykonawca: gałąź `jakub`); szczegóły i lista środowisk PlatformIO są w `firmware/README.md`. Bez nowego ekranu pomiary i tak trafiają na serwer, ale wykonawca nie dostanie poleceń.
 
-Co dodaje poprawka:
+Co robi ekran:
 - odbiór linii `K` z USB oraz z UDP;
 - odpowiedź na `E` wykonawcy;
 - zieloną kropkę w nagłówku, gdy przychodzą polecenia z serwera;
@@ -407,7 +407,7 @@ curl -s -X POST -H 'content-type: application/json' -d '{"symuluj_smog":true}' l
 supabase/migrations/…_rownowaga.sql   schemat, RLS, RPC, Realtime, seed
 scripts/simulate.mjs                  symulator Arduino Nano
 scripts/most.mjs                      most UNO R4 (USB albo UDP) ↔ /api/pomiary
-firmware/                             poprawka ekranu UNO R4 dla repo sprzętowego (polecenia z serwera)
+firmware/README.md                    które płytki z którego repo/gałęzi wgrać, protokół z serwerem
 src/lib/hardware.ts                   linie S/O i JSON stacji → odczyty, linia K
 src/proxy.ts                          ochrona panelu (Google lub hasło) (Next 16: proxy zamiast middleware)
 src/app/api/*/route.ts                API
