@@ -3,6 +3,7 @@ import { useState } from "react";
 import { publicEnv } from "@/lib/env";
 import { savePairing, usePairing } from "@/lib/pairing";
 import { ClassPicker } from "./ClassPicker";
+import { CodeWave } from "./CodeWave";
 import { ConnectDevice } from "./ConnectDevice";
 import { Dashboard } from "./Dashboard";
 import { ConfigError, DashboardSkeleton } from "./States";
@@ -11,10 +12,10 @@ import { ConfigError, DashboardSkeleton } from "./States";
 export function DevicePanel() {
   const pairing = usePairing();
   const [connecting, setConnecting] = useState(false);
+  const [entering, setEntering] = useState<string | null>(null);
   const { missing } = publicEnv();
   if (missing.length) return <ConfigError missing={missing} />;
   if (pairing === undefined) return <DashboardSkeleton />;
-  if (pairing?.connected) return <Dashboard roomId={pairing.roomId} onUnpair={() => savePairing(null)} />;
 
   // lista klas zostaje w tle; łączenie urządzenia otwiera się nad nią jako okno
   const closeConnect = () => {
@@ -23,8 +24,16 @@ export function DevicePanel() {
   };
   return (
     <>
-      <ClassPicker onEnter={(id) => savePairing({ roomId: id, connected: true })} onConnect={() => setConnecting(true)} />
-      {(pairing || connecting) && <ConnectDevice pairing={pairing} onBack={closeConnect} />}
+      {pairing?.connected ? (
+        <Dashboard roomId={pairing.roomId} onUnpair={() => savePairing(null)} />
+      ) : (
+        <>
+          <ClassPicker onEnter={setEntering} onConnect={() => setConnecting(true)} />
+          {(pairing || connecting) && <ConnectDevice pairing={pairing} onBack={closeConnect} />}
+        </>
+      )}
+      {/* wejście do klasy: fala znaków zakrywa listę, pod nią podmieniamy widok na tablicę */}
+      {entering && <CodeWave key={entering} onCovered={() => savePairing({ roomId: entering, connected: true })} onDone={() => setEntering(null)} />}
     </>
   );
 }
