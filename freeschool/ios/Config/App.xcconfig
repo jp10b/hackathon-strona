@@ -1,0 +1,8 @@
+// Wspólna konfiguracja. Wartości lokalne (adres Supabase, klucz publiczny, zespół)
+// generuje scripts/configure.sh do Secrets.xcconfig – ten plik NIE trafia do gita.
+FREESCHOOL_BUNDLE_ID = pl.freeschool.app
+FREESCHOOL_TEAM =
+SUPABASE_URL =
+SUPABASE_PUBLISHABLE_KEY =
+API_URL =
+#include? "Secrets.xcconfig"

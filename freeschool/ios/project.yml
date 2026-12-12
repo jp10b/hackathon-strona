@@ -1,0 +1,57 @@
+name: Freeschool
+options:
+  bundleIdPrefix: pl.freeschool
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  developmentLanguage: pl
+configFiles:
+  Debug: Config/App.xcconfig
+  Release: Config/App.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: $(FREESCHOOL_TEAM)
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    SWIFT_EMIT_LOC_STRINGS: NO
+targets:
+  Freeschool:
+    type: application
+    platform: iOS
+    sources:
+      - Freeschool
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(FREESCHOOL_BUNDLE_ID)
+        PRODUCT_NAME: Freeschool
+        INFOPLIST_FILE: Freeschool/Resources/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_PREVIEWS: YES
+    dependencies:
+      - target: FreeschoolWidget
+        embed: true
+  FreeschoolWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - FreeschoolWidget
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(FREESCHOOL_BUNDLE_ID).widget
+        PRODUCT_NAME: FreeschoolWidget
+        INFOPLIST_FILE: FreeschoolWidget/Info.plist
+        SKIP_INSTALL: YES
+schemes:
+  Freeschool:
+    build:
+      targets:
+        Freeschool: all
+        FreeschoolWidget: all
+    run:
+      config: Debug

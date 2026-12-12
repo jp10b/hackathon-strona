@@ -359,3 +359,7 @@ src/lib/metrics.ts                    metadane wag (jedno źródło prawdy)
 src/lib/balance.ts                    decide()
 src/lib/slack.ts, report.ts, events.ts
 ```
+
+## Aplikacja na iPhone'a
+
+W `ios/` jest natywna aplikacja SwiftUI. Pokazuje stan szkoły i sal, daje sterowanie, wysyła powiadomienia o alertach i ma widżet. Uruchomienie: `cd ios && ./scripts/configure.sh && xcodegen generate && open Freeschool.xcodeproj`. Szczegóły są w [ios/README.md](ios/README.md).
