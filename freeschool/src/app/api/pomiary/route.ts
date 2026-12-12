@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { handle } from "@/lib/api";
 import { deviceFromRequest, deviceKey } from "@/lib/device";
 import { StationJson, fromStationJson, kLine, parseLines, toValues, type HardwareReport, type KState } from "@/lib/hardware";
-import { ingest, roomActuators } from "@/lib/ingest";
+import { applyManual, ingest, roomActuators } from "@/lib/ingest";
 
 /**
  * Pomiary z płytek zespołu sprzętowego (UNO R4 / stacja Nano 33 BLE / most ESP8266).
@@ -46,7 +46,7 @@ function reply(format: Format, status: number, k: KState | null, extra: Record<s
 export const POST = handle(async (request: NextRequest) => {
   const raw = await request.text();
   const type = request.headers.get("content-type") ?? "";
-  const looksLikeLines = /^\s*[SO],/.test(raw);
+  const looksLikeLines = /^\s*[SOTR],/.test(raw);
   const format: Format =
     type.includes("text/plain") ||
     looksLikeLines ||
@@ -81,6 +81,15 @@ export const POST = handle(async (request: NextRequest) => {
 
   const device = await deviceFromRequest(request);
   if (!device) return reply(format, 401, null, {}, "nieznany klucz urzadzenia");
+
+  // ręczna zmiana z telefonu – zawsze, także gdy odczyt pomijamy (za często)
+  if (report?.manual) await applyManual(device.room_id, report.manual);
+  const measured =
+    report !== null &&
+    [report.temperature, report.humidity, report.airWeight, report.noiseWeight, report.gasRise, report.noisePct, report.motionPct]
+      .some((v) => typeof v === "number") ||
+    (report?.bands.length ?? 0) > 0;
+  if (report && !measured) report = null;
 
   const now = new Date();
   const recent = device.last_seen_at && now.getTime() - Date.parse(device.last_seen_at) < MIN_GAP_S * 1000;

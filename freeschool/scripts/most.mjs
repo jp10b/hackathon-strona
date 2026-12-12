@@ -61,7 +61,10 @@ const log = (...m) => console.log(ts(), ...m);
 // ---------------------------------------------------------------------------
 const S_RE = /^S,-?\d+,-?\d+,-?\d+,-?\d+,-?\d+,[01](,[A-Za-z0-9_-]{0,15})?$/;
 const O_RE = /^O,[1-9]\d*,-?\d+,\d+,\d+,\d+,\d+,\d+$/;
+const T_RE = /^T,-?\d+,\d+,\d+,\d+$/; // UNO sterowane telefonem: stan sali
+const R_RE = /^R,[01],[01],[01]$/; // UNO sterowane telefonem: ręczna zmiana
 const FRESH_MS = 10_000;
+const manual = []; // linie R do wysłania (każda raz)
 
 let lastS = null;
 const lastO = new Map();
@@ -71,8 +74,13 @@ let linesBad = 0;
 function onLine(raw) {
   const line = raw.trim();
   if (!line) return;
-  if (line.startsWith("S,")) {
-    if (!S_RE.test(line)) return void linesBad++;
+  if (line.startsWith("R,")) {
+    if (!R_RE.test(line)) return void linesBad++;
+    manual.push(line);
+    linesIn++;
+    log(`Telefon zmienił sterowanie: ${line}`);
+  } else if (line.startsWith("S,") || line.startsWith("T,")) {
+    if (!(line.startsWith("S,") ? S_RE : T_RE).test(line)) return void linesBad++;
     lastS = { line, at: Date.now() };
     linesIn++;
   } else if (line.startsWith("O,")) {
@@ -86,6 +94,7 @@ function batch() {
   const now = Date.now();
   const out = [];
   if (lastS && now - lastS.at < FRESH_MS) out.push(lastS.line);
+  out.push(...manual.splice(0));
   for (const [id, o] of lastO) {
     if (now - o.at < FRESH_MS) out.push(o.line);
     else lastO.delete(id);

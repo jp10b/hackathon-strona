@@ -156,6 +156,49 @@ export async function ingest({
   return { actuators, signals, outside };
 }
 
+/**
+ * Ręczna zmiana z płytki (telefon → UNO R4 → linia „R”): jak przełącznik w panelu –
+ * tryb ręczny na override_minutes, wpis w dzienniku. Zmienia tylko to, co faktycznie inne.
+ */
+export async function applyManual(
+  roomId: string,
+  manual: { window_open: boolean; heating_on: boolean; fan_on: boolean },
+  source = "telefon",
+): Promise<void> {
+  const db = supabaseAdmin();
+  const [settings, current] = await Promise.all([
+    db.from("settings").select("override_minutes").eq("room_id", roomId).single()
+      .then((r) => must(r, "settings") as Pick<Settings, "override_minutes">),
+    db.from("room_state").select("*").eq("room_id", roomId).single().then((r) => must(r, "room_state") as RoomState),
+  ]);
+  const hasFan = "fan_on" in current;
+  const heating = manual.window_open ? false : manual.heating_on; // nie grzejemy przy otwartym oknie
+
+  const patch: Partial<RoomState> = {};
+  const msgs: string[] = [];
+  if (manual.window_open !== current.window_open) {
+    patch.window_open = manual.window_open;
+    msgs.push(manual.window_open ? "okno otwarte" : "okno zamknięte");
+  }
+  if (heating !== current.heating_on) {
+    patch.heating_on = heating;
+    msgs.push(heating ? "ogrzewanie włączone" : "ogrzewanie wyłączone");
+  }
+  if (hasFan && manual.fan_on !== Boolean(current.fan_on)) {
+    patch.fan_on = manual.fan_on;
+    msgs.push(manual.fan_on ? "wentylator włączony" : "wentylator wyłączony");
+  }
+  if (!msgs.length) return;
+
+  patch.override_until = new Date(Date.now() + settings.override_minutes * 60_000).toISOString();
+  const { error } = await db.from("room_state").update(patch).eq("room_id", roomId);
+  if (error) throw new Error(`room_state: ${error.message}`);
+  const ev = await db
+    .from("events")
+    .insert({ room_id: roomId, kind: "action", metric: "manual", message: `Ręcznie (${source}): ${msgs.join(", ")}` });
+  if (ev.error) console.error("[ingest] event:", ev.error.message);
+}
+
 /** Aktualny stan elementów wykonawczych sali (bez zapisu odczytu) */
 export async function roomActuators(roomId: string): Promise<RoomState> {
   const db = supabaseAdmin();

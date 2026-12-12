@@ -219,8 +219,12 @@ bool parametr(const char *zapytanie, const char *nazwa, char *out, size_t n) {
   return false;
 }
 
+unsigned long recznie = 0;       // millis() ręcznej zmiany z telefonu – wtedy chwilę ignorujemy K z serwera
+unsigned long serwerAt = 0;      // millis() ostatniej linii K z serwera (most USB na komputerze)
+
 void ustaw(const char *zapytanie) {
   char v[12];
+  int o0 = sala.okno, g0 = sala.grzanie, w0 = sala.wentylator;
   if (parametr(zapytanie, "t", v, sizeof(v)))  sala.temp = constrain(atof(v), -20.0f, 50.0f);
   if (parametr(zapytanie, "h", v, sizeof(v)))  sala.wilg = constrain(atoi(v), 0, 100);
   if (parametr(zapytanie, "g", v, sizeof(v)))  sala.gwar = constrain(atoi(v), 0, 100);
@@ -229,6 +233,11 @@ void ustaw(const char *zapytanie) {
   if (parametr(zapytanie, "gr", v, sizeof(v))) sala.grzanie = atoi(v) ? 1 : 0;
   if (parametr(zapytanie, "w", v, sizeof(v)))  sala.wentylator = atoi(v) ? 1 : 0;
   if (sala.okno) sala.grzanie = 0;               // nigdy nie grzejemy przy otwartym oknie
+  if (sala.okno != o0 || sala.grzanie != g0 || sala.wentylator != w0) {
+    recznie = millis();                          // most wyśle to do panelu jako sterowanie ręczne
+    Serial.print("R,"); Serial.print(sala.okno); Serial.print(',');
+    Serial.print(sala.grzanie); Serial.print(','); Serial.println(sala.wentylator);
+  }
   zmiana = millis();
   zmian++;
   if (!parametr(zapytanie, "c", v, sizeof(v))) { Serial.print("Zmiana z telefonu: "); Serial.println(zapytanie); }
@@ -329,12 +338,41 @@ void setup() {
   Serial.print(", strona: http://"); Serial.println(WiFi.localIP());
 }
 
+// Polecenia z panelu przez USB (scripts/most.mjs): „K,<grzanie>,<okno>,<wentylator>,<przerwa>”
+void odbierzUsb() {
+  static char linia[32];
+  static uint8_t n = 0;
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c != '\n' && c != '\r') { if (n < sizeof(linia) - 1) linia[n++] = c; continue; }
+    linia[n] = 0; n = 0;
+    int g, o, w = 0;
+    if (sscanf(linia, "K,%d,%d,%d", &g, &o, &w) < 2) continue;
+    serwerAt = millis();
+    if (millis() - recznie < 8000) continue;     // świeża zmiana z telefonu jeszcze nie dotarła do serwera
+    g = g ? 1 : 0; o = o ? 1 : 0; w = w ? 1 : 0;
+    if (g != sala.grzanie || o != sala.okno || w != sala.wentylator) {
+      sala.grzanie = g; sala.okno = o; sala.wentylator = w;
+      Serial.println("Zmiana z panelu");
+      odswiezEkran();
+    }
+  }
+}
+
 void loop() {
+  odbierzUsb();
   obsluzTelefon();
   obsluzWykonawce();
   static unsigned long tEkran = 0, tLog = 0, tNaglowek = 0;
   if (millis() - tNaglowek > 1000) { tNaglowek = millis(); odswiezNaglowek(); }
   if (millis() - tEkran > 10000) { tEkran = millis(); odswiezEkran(); }   // pełne odświeżenie co 10 s
+  static unsigned long tStan = 0;
+  if (millis() - tStan > 2000) {                 // stan sali dla panelu (most USB)
+    tStan = millis();
+    Serial.print("T,"); Serial.print((int)lround(sala.temp * 10)); Serial.print(',');
+    Serial.print(sala.wilg); Serial.print(','); Serial.print(sala.gwar); Serial.print(',');
+    Serial.println(sala.ruch);
+  }
   if (millis() - tLog > 10000) {
     tLog = millis();
     Serial.print("[stan] zmian z telefonu="); Serial.print(zmian);

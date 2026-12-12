@@ -87,3 +87,20 @@ describe("linia K dla wykonawcy", () => {
     expect(kLine({ heating_on: true, window_open: false, fan_on: null, break_signal: true })).toBe("K,1,0,0,1");
   });
 });
+
+describe("linie UNO sterowanego telefonem", () => {
+  const s = { noise_db_min: 35, noise_db_max: 60, co2_max: 1000 };
+  it("T: wartości wprost, ruch liczony z historii", () => {
+    const { report } = parseLines("T,231,45,50,80\n");
+    expect(report?.temperature).toBe(23.1);
+    const v = toValues(report!, s);
+    expect(v.values.noise_db).toBe(47.5);
+    expect(v.values.motion_level).toBe(80);
+    expect(v.minutesWithoutMotion).toBeUndefined();
+  });
+  it("R: ręczna zmiana bez pomiarów", () => {
+    const { report, rejected } = parseLines("R,1,0,1\nR,2,0,0\n");
+    expect(rejected).toBe(1);
+    expect(report?.manual).toEqual({ window_open: true, heating_on: false, fan_on: true });
+  });
+});

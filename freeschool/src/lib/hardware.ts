@@ -7,6 +7,9 @@
  *     do ekranu UNO R4 (docs/architektura_aktualna.md):
  *       S,<temp×10>,<wilgotność %>,<gwar % ×10>,<waga powietrza>,<waga gwaru>,<okno 0/1>,<powód>
  *       O,<id opaski>,<waga ruchu>,<aktywność %>,<sekundy bezruchu>,<kroki>,<kroki/min>,<dystans cm>
+ *     oraz linie UNO R4 sterowanego telefonem (firmware/uno_r4_telefon):
+ *       T,<temp×10>,<wilgotność %>,<gwar %>,<ruch %>      – stan sali co 2 s
+ *       R,<okno 0/1>,<grzanie 0/1>,<wentylator 0/1>       – ręczna zmiana z telefonu
  *  2. JSON z docs/api_dla_zespolu_web.md (powietrze / gwar / opaski) – np. narzedzia/symulator_stacji.py.
  *
  * Odpowiedź dla płytek to linia „K” – rozszerzenie protokołu wykonawcy ESP8266
@@ -48,6 +51,18 @@ export interface HardwareReport {
   /** Lokalna decyzja stacji o oknie – do dziennika, nie do sterowania */
   stationWindow: { open: boolean; reason: string } | null;
   bands: HardwareBand[];
+  /** Gwar 0–100 % wprost (mikrofon telefonu przez UNO) */
+  noisePct?: number | null;
+  /** Ruch 0–100 % wprost (żyroskop telefonu przez UNO) */
+  motionPct?: number | null;
+  /** Ręczne sterowanie z telefonu (linia R) */
+  manual?: ManualChange | null;
+}
+
+export interface ManualChange {
+  window_open: boolean;
+  heating_on: boolean;
+  fan_on: boolean;
 }
 
 export interface ParsedLines {
@@ -60,6 +75,8 @@ const clampWeight = (n: number) => Math.max(-100, Math.min(100, n));
 
 const S_RE = /^S,(-?\d+),(-?\d+),(-?\d+),(-?\d+),(-?\d+),([01])(?:,([A-Za-z0-9_-]{0,15}))?$/;
 const O_RE = /^O,(\d+),(-?\d+),(\d+),(\d+),(\d+),(\d+),(\d+)$/;
+const T_RE = /^T,(-?\d+),(\d+),(\d+),(\d+)$/;
+const R_RE = /^R,([01]),([01]),([01])$/;
 
 function emptyReport(): HardwareReport {
   return {
@@ -101,6 +118,25 @@ export function parseLines(text: string): ParsedLines {
       report.airWeight = clampWeight(Number(m[4]));
       report.noiseWeight = clampWeight(Number(m[5]));
       report.stationWindow = { open: m[6] === "1", reason: m[7] ?? "" };
+    } else if (line.startsWith("T,")) {
+      const m = T_RE.exec(line);
+      const t10 = m ? Number(m[1]) : NaN;
+      if (!m || t10 < -400 || t10 > 850 || Number(m[2]) > 100 || Number(m[3]) > 100 || Number(m[4]) > 100) {
+        rejected++;
+        continue;
+      }
+      station = true;
+      report.temperature = t10 / 10;
+      report.humidity = Number(m[2]);
+      report.noisePct = Number(m[3]);
+      report.motionPct = Number(m[4]);
+    } else if (line.startsWith("R,")) {
+      const m = R_RE.exec(line);
+      if (!m) {
+        rejected++;
+        continue;
+      }
+      report.manual = { window_open: m[1] === "1", heating_on: m[2] === "1", fan_on: m[3] === "1" };
     } else if (line.startsWith("O,")) {
       const m = O_RE.exec(line);
       if (!m || m[1] === "0" || Number(m[3]) > 100) {
@@ -118,7 +154,7 @@ export function parseLines(text: string): ParsedLines {
   }
 
   report.bands = [...bands.values()];
-  return { report: station || report.bands.length ? report : null, rejected };
+  return { report: station || report.bands.length || report.manual ? report : null, rejected };
 }
 
 const optNum = z.number().finite().nullish();
@@ -204,8 +240,8 @@ const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
 export interface HardwareValues {
   values: MetricValues & { window_open?: boolean };
-  /** Średni bezruch opasek w minutach; null = brak opasek (wtedy backend liczy z historii) */
-  minutesWithoutMotion: number | null;
+  /** Średni bezruch opasek w minutach; undefined = policz z historii odczytów, null = nie wiadomo */
+  minutesWithoutMotion: number | null | undefined;
   rain: boolean | null;
 }
 
@@ -223,12 +259,16 @@ export function toValues(r: HardwareReport, s: Thresholds): HardwareValues {
   }
   const activity = r.bands.map((b) => b.activity).filter((a): a is number => a !== null);
   if (activity.length) values.motion_level = round1(mean(activity));
+  // telefon: gwar 25–75 % to złoty środek sali (jak waga ±35), ruch wprost w %
+  if (typeof r.noisePct === "number")
+    values.noise_db = round1(clamp(weightToValue((r.noisePct - 50) * 1.4, s.noise_db_min, s.noise_db_max), 0, 160));
+  if (typeof r.motionPct === "number" && !activity.length) values.motion_level = r.motionPct;
   if (r.windowOpen !== null) values.window_open = r.windowOpen;
 
   const still = r.bands.map((b) => b.stillSeconds).filter((x): x is number => x !== null);
   return {
     values,
-    minutesWithoutMotion: still.length ? mean(still) / 60 : null,
+    minutesWithoutMotion: still.length ? mean(still) / 60 : typeof r.motionPct === "number" ? undefined : null,
     rain: r.rain,
   };
 }
