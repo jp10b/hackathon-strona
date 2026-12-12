@@ -61,9 +61,21 @@ void wiersz(int y, const char *nazwa, const char *wartosc, float v, float min, f
   pasek(y + 3, v, min, max, lo, hi);
 }
 
+// Piny nakładki TFT jako zwykłe wyjścia (D2–D9 dane, A0 RD, A1 WR, A2 RS, A3 CS, A4 RST).
+// Moduł Wi-Fi potrafi przestawić funkcję pinów: bez tego ekran rysuje się tylko przy starcie.
+void przygotujPiny() {
+  for (int i = 2; i <= 9; i++) pinMode(i, OUTPUT);
+  for (int i = A0; i <= A4; i++) pinMode(i, OUTPUT);
+  digitalWrite(A0, HIGH);   // RD nieaktywne
+  digitalWrite(A1, HIGH);   // WR nieaktywne
+  digitalWrite(A3, HIGH);   // CS nieaktywne
+  digitalWrite(A4, HIGH);   // RST nieaktywny
+}
+
 // Nagłówek: czy telefon jest połączony (pyta co 10 s) i kiedy była ostatnia zmiana
 void odswiezNaglowek() {
   char s[24];
+  przygotujPiny();
   bool polaczony = kontakt && millis() - kontakt < TELEFON_MS;
   tft.setTextSize(1);
   tft.setTextColor(polaczony ? TFT_GREEN : kontakt ? TFT_YELLOW : TFT_LIGHTGREY, TFT_NAVY);
@@ -81,6 +93,7 @@ void odswiezNaglowek() {
 
 void odswiezEkran() {
   char s[40], w[12];
+  przygotujPiny();
   if (przerysuj) {
     tft.fillScreen(TLO);
     tft.fillRect(0, 0, 320, 26, TFT_NAVY);
@@ -258,18 +271,21 @@ void obsluzWykonawce() {
 // ===================================================================
 void setup() {
   Serial.begin(115200);
+  // najpierw Wi-Fi, potem ekran: start modułu radiowego nie rozstroi już pinów nakładki
+  bool wifiOk = WiFi.beginAP(WIFI_SSID, WIFI_PASS) == WL_AP_LISTENING;
+  delay(1000);
+
   uint16_t id = tft.readID();
   if (id == 0xD3D3 || id == 0xFFFF || id == 0x0000) id = 0x9341;
   tft.begin(id);
   tft.setRotation(1);
   odswiezEkran();
 
-  if (WiFi.beginAP(WIFI_SSID, WIFI_PASS) != WL_AP_LISTENING) {
+  if (!wifiOk) {
     Serial.println("Nie udalo sie uruchomic sieci Wi-Fi");
     tekst(0, 228, "BLAD: nie ruszyla siec Wi-Fi                         ", TFT_RED, 1);
     while (true) delay(1000);
   }
-  delay(1000);
   serwer.begin();
   udp.begin(UDP_PORT);
   Serial.print("Siec "); Serial.print(WIFI_SSID);
