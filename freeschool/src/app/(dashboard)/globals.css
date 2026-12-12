@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+/*
+ * freeschool – jasny motyw panelu: biel, cienkie ramki, złoto jako akcent.
+ * Złoto = złoty środek. Chłodny błękit = skrajność „low”. Ciepła czerwień = skrajność „high”.
+ */
+@theme {
+  --color-paper: #fafafa;
+  --color-paper-deep: #f1f1f3;
+  --color-card: #ffffff;
+  --color-line: #e6e6ea;
+  --color-ink: #17181a;
+  --color-ink-soft: #55565c;
+  --color-ink-faint: #9a9ba3;
+
+  --color-gold: #e5a50f;
+  --color-gold-deep: #8f5f06;
+  --color-gold-soft: #f9e2a6;
+  --color-gold-wash: #fdf6e1;
+
+  --color-low: #2563eb;
+  --color-low-soft: #d5e2fd;
+  --color-low-wash: #eff4ff;
+
+  --color-high: #d9432b;
+  --color-high-soft: #fad6cf;
+  --color-high-wash: #fff2ef;
+
+  --font-serif: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", monospace;
+
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  background-color: var(--color-paper);
+}
+
+body {
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+}
+
+.font-serif {
+  font-optical-sizing: auto;
+  letter-spacing: -0.02em;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: var(--color-gold-soft);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold-deep);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* poświata z rastra za wagą – złoto, jak złoty środek */
+.halftone {
+  background-image: radial-gradient(circle, var(--color-gold) 1px, transparent 1.4px);
+  background-size: 7px 7px;
+  opacity: 0.5;
+  mask-image: radial-gradient(ellipse 45% 75% at 72% 45%, #000, transparent 75%);
+}

@@ -1,0 +1,28 @@
+import type { Metadata } from "next";
+import { Geist_Mono, Inter } from "next/font/google";
+import "./landing.css";
+
+const inter = Inter({ variable: "--font-inter", subsets: ["latin", "latin-ext"] });
+const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin", "latin-ext"] });
+
+export const metadata: Metadata = {
+  title: "freeschool – sala lekcyjna w złotym środku",
+  description:
+    "System IoT, który mierzy warunki w sali lekcyjnej i sam utrzymuje je w złotym środku: temperaturę, powietrze, hałas, światło i rytm pracy.",
+};
+
+const noscript =
+  "[data-reveal]{opacity:1!important;transform:none!important}.fade-late{opacity:1!important}.draw{stroke-dashoffset:0!important}.marker{left:var(--at)!important}.zone{transform:none!important}";
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="pl" className={`${inter.variable} ${geistMono.variable} antialiased`}>
+      <body>
+        <noscript>
+          <style>{noscript}</style>
+        </noscript>
+        {children}
+      </body>
+    </html>
+  );
+}

@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --color-ink: #17181a;
+  --color-mute: #62646b;
+  --color-faint: #9a9ba3;
+  --color-line: #e6e6ea;
+  --color-well: #fafafa;
+
+  --color-accent: #2563eb;
+  --color-accent-soft: #93b4fb;
+  --color-accent-pale: #dbe6fe;
+  --color-gold: #e5a50f;
+  --color-gold-ink: #8f5f06;
+  --color-gold-pale: #fdf3d6;
+  --color-warn: #f97316;
+  --color-ok: #10b981;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 76px;
+}
+
+body {
+  background: #fff;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+}
+
+/* poświata z rastra: złote kropki gęste przy oknie produktu, znikające na zewnątrz */
+.halftone {
+  background-image: radial-gradient(circle, var(--color-gold) 1.1px, transparent 1.5px);
+  background-size: 7px 7px;
+  opacity: 0.55;
+  mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 55%, transparent 100%);
+}
+
+.slats {
+  background-image: repeating-linear-gradient(to bottom, var(--color-accent-pale) 0 7px, #fff 7px 10px);
+}
+
+.ruler {
+  background-image: repeating-linear-gradient(to right, var(--color-faint) 0 1px, transparent 1px 12px);
+}
+
+@keyframes sway {
+  0%, 100% { transform: translateX(-3px); }
+  50% { transform: translateX(3px); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes appear {
+  to { opacity: 1; }
+}
+
+.sway { animation: sway 4s ease-in-out infinite; }
+.rise { animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+
+/* scroll reveal: RevealObserver sets data-in when the element enters the viewport */
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0ms),
+    transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0ms);
+}
+[data-reveal][data-in] {
+  opacity: 1;
+  transform: none;
+}
+
+.draw { stroke-dasharray: 1; stroke-dashoffset: 1; }
+[data-in] .draw { animation: draw 1.3s ease-out calc(var(--d, 0ms) + 0.3s) forwards; }
+
+.fade-late { opacity: 0; }
+[data-in] .fade-late { animation: appear 0.5s ease-out calc(var(--d, 0ms) + 1.2s) forwards; }
+
+.marker {
+  left: 0;
+  transition: left 1.3s cubic-bezier(0.3, 1.5, 0.5, 1) calc(var(--d, 0ms) + 0.4s);
+}
+[data-in] .marker { left: var(--at); }
+
+.zone {
+  transform: scaleX(0);
+  transition: transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--d, 0ms) + 0.2s);
+}
+[data-in] .zone { transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .sway, .rise,
+  [data-in] .draw, [data-in] .fade-late { animation: none; }
+  [data-reveal], .marker, .zone { transition: none; }
+  [data-reveal] { opacity: 1; transform: none; }
+  .fade-late { opacity: 1; }
+  .draw { stroke-dashoffset: 0; }
+  .marker { left: var(--at); }
+  .zone { transform: none; }
+}

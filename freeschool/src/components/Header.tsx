@@ -1,0 +1,96 @@
+"use client";
+import { Hand, LogOut, Settings2, Zap } from "lucide-react";
+import { clockTime, relativeTime } from "@/lib/client";
+import type { Room } from "@/lib/types";
+import { cx } from "./ui";
+import { Wordmark } from "./Wordmark";
+
+export function Header({
+  rooms,
+  roomId,
+  onRoom,
+  lastReadingAt,
+  now,
+  live,
+  mode,
+  overrideUntil,
+  showLogout,
+  onSettings,
+  onLogout,
+}: {
+  rooms: Room[];
+  roomId: string;
+  onRoom: (id: string) => void;
+  lastReadingAt: string | null;
+  now: number;
+  live: boolean;
+  mode: "auto" | "override" | "manual";
+  overrideUntil: string | null;
+  showLogout: boolean;
+  onSettings: () => void;
+  onLogout: () => void;
+}) {
+  const online = lastReadingAt !== null && now - new Date(lastReadingAt).getTime() < 60_000;
+
+  return (
+    <header className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-line pb-5">
+      <div className="leading-tight">
+        <Wordmark className="h-6" />
+        <p className="mt-1.5 text-xs text-ink-faint">złoty środek w klasie</p>
+      </div>
+
+      <label className="sr-only" htmlFor="room-select">Sala</label>
+      <select
+        id="room-select"
+        value={roomId}
+        onChange={(e) => onRoom(e.target.value)}
+        className="rounded-lg border border-line bg-card px-3 py-2 text-[15px] font-medium"
+      >
+        {rooms.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.name}
+          </option>
+        ))}
+      </select>
+
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span
+          className={cx(
+            "inline-flex items-center gap-2 rounded-full border px-3 py-1.5",
+            online ? "border-[#3f8f52]/40 bg-[#e6f0e3] text-[#2f6e3e]" : "border-line bg-card text-ink-soft",
+          )}
+          title={live ? "Realtime połączony" : "Realtime niepołączony – odświeżanie co 15 s"}
+        >
+          <span className={cx("size-2 rounded-full", online ? "bg-[#3f8f52]" : "bg-ink-faint")} />
+          {online ? "Online" : "Offline"}
+          <span className="text-ink-faint">· ostatni odczyt {relativeTime(lastReadingAt, now)}</span>
+        </span>
+
+        <span
+          className={cx(
+            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium",
+            mode === "auto" ? "border-gold/50 bg-gold-wash text-gold-deep" : "border-ink/20 bg-ink text-card",
+          )}
+        >
+          {mode === "auto" ? <Zap className="size-4" /> : <Hand className="size-4" />}
+          {mode === "auto" ? "Automat" : mode === "override" && overrideUntil ? `Ręcznie do ${clockTime(overrideUntil)}` : "Ręcznie"}
+        </span>
+      </div>
+
+      <div className="ml-auto flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onSettings}
+          className="inline-flex items-center gap-2 rounded-lg border border-line bg-card px-3.5 py-2 text-sm font-medium hover:border-ink-faint"
+        >
+          <Settings2 className="size-4" /> Ustawienia
+        </button>
+        {showLogout && (
+          <button type="button" onClick={onLogout} className="rounded-full p-2 text-ink-soft hover:bg-paper-deep hover:text-ink" aria-label="Wyloguj">
+            <LogOut className="size-5" />
+          </button>
+        )}
+      </div>
+    </header>
+  );
+}
