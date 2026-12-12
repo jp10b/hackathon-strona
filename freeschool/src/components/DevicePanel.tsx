@@ -16,17 +16,15 @@ export function DevicePanel() {
   if (pairing === undefined) return <DashboardSkeleton />;
   if (pairing?.connected) return <Dashboard roomId={pairing.roomId} onUnpair={() => savePairing(null)} />;
 
-  // klucz już wydany i czekamy na pierwszy odczyt albo użytkownik chce połączyć urządzenie
-  if (pairing || connecting) {
-    return (
-      <ConnectDevice
-        pairing={pairing}
-        onBack={() => {
-          savePairing(null);
-          setConnecting(false);
-        }}
-      />
-    );
-  }
-  return <ClassPicker onEnter={(id) => savePairing({ roomId: id, connected: true })} onConnect={() => setConnecting(true)} />;
+  // lista klas zostaje w tle; łączenie urządzenia otwiera się nad nią jako okno
+  const closeConnect = () => {
+    savePairing(null);
+    setConnecting(false);
+  };
+  return (
+    <>
+      <ClassPicker onEnter={(id) => savePairing({ roomId: id, connected: true })} onConnect={() => setConnecting(true)} />
+      {(pairing || connecting) && <ConnectDevice pairing={pairing} onBack={closeConnect} />}
+    </>
+  );
 }

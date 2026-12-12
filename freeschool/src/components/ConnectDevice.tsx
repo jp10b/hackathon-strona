@@ -1,13 +1,10 @@
 "use client";
-import { Check, Copy, KeyRound, Loader2, Power, Wifi } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { Check, Copy, KeyRound, Loader2, Power, Wifi, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "@/lib/client";
 import { savePairing, type Pairing } from "@/lib/pairing";
 import { supabaseBrowser } from "@/lib/supabase/browser";
-import { GlassPanel, GlassScene } from "./GlassScene";
 import { Button, cx } from "./ui";
-import { Wordmark } from "./Wordmark";
 
 /** Sieć, którą nadaje nieskonfigurowane urządzenie, i adres jego strony ustawień. */
 const SETUP_SSID = "freeschool-setup";
@@ -15,7 +12,6 @@ const SETUP_URL = "192.168.4.1";
 const POLL_MS = 3000;
 
 export function ConnectDevice({ pairing, onBack }: { pairing: Pairing | null; onBack: () => void }) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [haveKey, setHaveKey] = useState(false);
@@ -67,109 +63,99 @@ export function ConnectDevice({ pairing, onBack }: { pairing: Pairing | null; on
     setTimeout(() => setCopied(false), 1500);
   }
 
-  async function logout() {
-    await api("/api/logout", { method: "POST" }).catch(() => null);
-    router.replace("/login");
-    router.refresh();
-  }
-
-  const tile = "rounded-2xl border border-white/70 bg-white/55 shadow-[0_1px_2px_rgb(23_24_26/0.06)]";
+  // Esc zamyka okno, ale nie w trakcie łączenia – żeby nie zgubić wydanego klucza
+  useEffect(() => {
+    if (pairing) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onBack();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pairing, onBack]);
 
   return (
-    <GlassScene>
-      <GlassPanel radius={30} className="relative mx-auto mt-4 flex h-[60px] w-[calc(100%-24px)] max-w-[860px] items-center justify-between pl-6 pr-3">
-        <button type="button" onClick={onBack} className="flex items-center gap-3 rounded-full py-2 pr-3 text-[15px] font-medium" aria-label="Wróć do klas">
-          <Wordmark className="h-6" />
-          <span className="text-ink/60">← Klasy</span>
-        </button>
-        <button type="button" onClick={logout} className="rounded-full px-4 py-2 text-[15px] font-medium hover:bg-white/50">Wyloguj</button>
-      </GlassPanel>
-
-      <main className="relative mx-auto max-w-[860px] px-3 pb-16 pt-10 md:pt-14">
-        <GlassPanel radius={32} className="overflow-hidden">
-          <div className="px-6 pt-10 text-center md:px-12">
-            <span className={cx("mx-auto grid size-14 place-items-center", tile)}>
-              <Wifi className="size-7" />
+    <div className="fixed inset-0 z-50 grid place-items-center p-3 md:p-8" role="dialog" aria-modal="true" aria-labelledby="connect-title">
+      <button type="button" aria-label="Zamknij" className="absolute inset-0 cursor-default bg-black/55 backdrop-blur-md" onClick={() => !pairing && onBack()} />
+      <div className="theme-dark relative flex max-h-full w-full max-w-[760px] animate-rise flex-col overflow-hidden rounded-[28px] bg-paper text-ink shadow-[0_40px_120px_-20px_rgb(0_0_0/0.7)]">
+        <header className="flex items-start justify-between gap-4 px-6 pb-2 pt-6 md:px-8">
+          <div className="flex min-w-0 items-center gap-4">
+            <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-paper-deep">
+              <Wifi className="size-6" />
             </span>
-            <h1 className="mt-6 text-4xl font-medium tracking-[-0.03em] md:text-5xl">Połącz urządzenie</h1>
-            <p className="mx-auto mt-4 max-w-xl text-lg text-ink/70">
-              Nowa klasa pojawi się na liście, gdy urządzenie freeschool wejdzie do sieci Wi-Fi i wyśle pierwszy odczyt.
-            </p>
+            <div className="min-w-0">
+              <h2 id="connect-title" className="text-2xl font-medium tracking-tight">Połącz urządzenie</h2>
+              <p className="text-ink-soft">{pairing ? "Wykonaj kroki po kolei. To okno samo się zamknie po pierwszym odczycie." : "Nowa klasa pojawi się na liście po pierwszym odczycie."}</p>
+            </div>
           </div>
+          <button type="button" onClick={onBack} className="grid size-10 shrink-0 place-items-center rounded-full bg-paper-deep hover:bg-line" aria-label={pairing ? "Anuluj łączenie" : "Zamknij"}>
+            <X className="size-5" />
+          </button>
+        </header>
 
+        <div className="min-h-0 overflow-y-auto px-6 pb-6 pt-4 md:px-8">
           {!pairing ? (
-            <div className="px-6 pb-10 pt-10 md:px-12">
-              <ol className="relative grid gap-4 sm:grid-cols-3">
-                <span aria-hidden className="absolute left-[16%] right-[16%] top-7 hidden border-t border-dashed border-ink/25 sm:block" />
+            <>
+              <ol className="grid gap-3 sm:grid-cols-3">
                 {INTRO.map(({ icon: Icon, title, body }, i) => (
-                  <li key={title} className="relative flex gap-4 sm:block sm:text-center">
-                    <span className={cx("relative grid size-14 shrink-0 place-items-center sm:mx-auto", tile)}>
+                  <li key={title} className="rounded-2xl bg-card p-4">
+                    <div className="flex items-center justify-between">
                       <Icon className="size-6" strokeWidth={1.7} />
-                      <span className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-ink text-xs font-medium text-card">{i + 1}</span>
-                    </span>
-                    <div className="sm:mt-4">
-                      <h2 className="font-medium">{title}</h2>
-                      <p className="mt-1 text-sm leading-snug text-ink/70">{body}</p>
+                      <span className="grid size-6 place-items-center rounded-full bg-ink text-xs font-medium text-paper">{i + 1}</span>
                     </div>
+                    <h3 className="mt-4 font-medium">{title}</h3>
+                    <p className="mt-1 text-sm leading-snug text-ink-soft">{body}</p>
                   </li>
                 ))}
               </ol>
-              <div className="mt-10 text-center">
+              <div className="mt-6 flex flex-wrap items-center gap-4">
                 <Button variant="primary" className="h-12 rounded-full px-7 text-[15px]" onClick={start} disabled={busy}>
                   {busy ? <Loader2 className="size-4 animate-spin" /> : <Wifi className="size-4" />} Rozpocznij łączenie
                 </Button>
-                <p className="mt-3 text-sm text-ink/60">Zajmie to około dwóch minut.</p>
+                <p className="text-sm text-ink-faint">Zajmie to około dwóch minut.</p>
               </div>
-            </div>
+            </>
           ) : (
-            <ol className="mt-8 space-y-3 px-4 pb-4 md:px-8">
+            <ol className="space-y-2.5">
               <Step n={1} title="Włącz urządzenie">
                 Podłącz zasilanie. Nieskonfigurowane urządzenie nadaje własną sieć Wi-Fi <Code>{SETUP_SSID}</Code>.
               </Step>
               <Step n={2} title="Połącz się z jego siecią">
-                W ustawieniach Wi-Fi telefonu lub komputera wybierz <Code>{SETUP_SSID}</Code>, a potem otwórz w przeglądarce{" "}
-                <Code>{SETUP_URL}</Code>.
+                W ustawieniach Wi-Fi telefonu lub komputera wybierz <Code>{SETUP_SSID}</Code>, a potem otwórz w przeglądarce <Code>{SETUP_URL}</Code>.
               </Step>
               <Step n={3} title="Podaj sieć szkoły i klucz urządzenia">
                 Wybierz sieć Wi-Fi, z której urządzenie ma korzystać, wpisz jej hasło i wklej ten klucz:
                 <div className="mt-3 flex items-center gap-2">
-                  <code className="min-w-0 flex-1 truncate rounded-lg border border-white/70 bg-white/70 px-3 py-2 font-mono text-xs text-ink">
-                    {pairing.apiKey}
-                  </code>
+                  <code className="min-w-0 flex-1 truncate rounded-lg bg-paper px-3 py-2.5 font-mono text-xs text-ink">{pairing.apiKey}</code>
                   <Button onClick={() => copy(pairing.apiKey ?? "")}>
                     {copied ? <Check className="size-4" /> : <Copy className="size-4" />} {copied ? "Skopiowano" : "Kopiuj"}
                   </Button>
                 </div>
               </Step>
               <Step n={4} title="Wróć do swojej sieci" active>
-                Urządzenie zrestartuje się i połączy z internetem. Ta strona sama przejdzie do panelu po pierwszym odczycie.
-                <p className="mt-3 flex items-center gap-2 text-sm font-medium text-ink">
+                Urządzenie zrestartuje się i połączy z internetem.
+                <p className="mt-2 flex items-center gap-2 text-sm font-medium text-ink">
                   <Loader2 className="size-4 animate-spin" /> Czekam na urządzenie…
                 </p>
               </Step>
-              <li className="flex flex-wrap items-center justify-between gap-3 px-2 py-2 text-sm text-ink/70">
-                <details className="min-w-0">
+              <li className="flex flex-wrap items-start justify-between gap-3 px-1 pt-2 text-sm text-ink-soft">
+                <details className="min-w-0 flex-1">
                   <summary className="cursor-pointer hover:text-ink">Nie masz urządzenia pod ręką?</summary>
                   <p className="mt-2">Uruchom symulator w terminalu:</p>
-                  <code className="mt-1 block break-all rounded-lg bg-ink px-3 py-2 font-mono text-xs text-card">
-                    npm run simulate -- --key {pairing.apiKey}
-                  </code>
+                  <code className="mt-1 block break-all rounded-lg bg-card px-3 py-2 font-mono text-xs text-ink">npm run simulate -- --key {pairing.apiKey}</code>
                 </details>
-                <button type="button" className="hover:text-ink" onClick={() => savePairing(null)}>Anuluj</button>
+                <button type="button" className="hover:text-ink" onClick={onBack}>Anuluj</button>
               </li>
             </ol>
           )}
 
-          {error && <p className="mx-6 mb-6 rounded-lg bg-high-wash px-4 py-3 text-sm text-high md:mx-12" role="alert">{error}</p>}
+          {error && <p className="mt-4 rounded-lg bg-high-wash px-4 py-3 text-sm text-high" role="alert">{error}</p>}
 
           {!pairing && (
-            <div className="border-t border-ink/10 px-6 py-5 text-center text-sm text-ink/70 md:px-12">
+            <div className="mt-6 border-t border-line pt-5 text-sm text-ink-soft">
               {!haveKey ? (
-                <button type="button" className="underline decoration-ink/25 underline-offset-4 hover:text-ink" onClick={() => setHaveKey(true)}>
+                <button type="button" className="underline decoration-line underline-offset-4 hover:text-ink" onClick={() => setHaveKey(true)}>
                   Urządzenie jest już skonfigurowane? Podaj jego klucz
                 </button>
               ) : (
-                <form onSubmit={pair} className="mx-auto flex max-w-xl gap-2">
+                <form onSubmit={pair} className="flex gap-2">
                   <label htmlFor="device-key" className="sr-only">Klucz urządzenia</label>
                   <input
                     id="device-key"
@@ -178,16 +164,16 @@ export function ConnectDevice({ pairing, onBack }: { pairing: Pairing | null; on
                     placeholder="64-znakowy klucz urządzenia"
                     autoComplete="off"
                     spellCheck={false}
-                    className="min-w-0 flex-1 rounded-lg border border-white/70 bg-white/70 px-3 py-2 font-mono text-xs text-ink"
+                    className="h-11 min-w-0 flex-1 rounded-full bg-paper-deep px-4 font-mono text-xs text-ink outline-none focus:ring-2 focus:ring-ink/40"
                   />
-                  <Button type="submit" variant="primary" disabled={busy || !key.trim()}>Połącz</Button>
+                  <Button type="submit" variant="primary" className="h-11 rounded-full px-6" disabled={busy || !key.trim()}>Połącz</Button>
                 </form>
               )}
             </div>
           )}
-        </GlassPanel>
-      </main>
-    </GlassScene>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -198,23 +184,16 @@ const INTRO = [
 ];
 
 function Code({ children }: { children: ReactNode }) {
-  return <code className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[13px] text-ink">{children}</code>;
+  return <code className="rounded bg-paper px-1.5 py-0.5 font-mono text-[13px] text-ink">{children}</code>;
 }
 
 function Step({ n, title, children, active }: { n: number; title: string; children: ReactNode; active?: boolean }) {
   return (
-    <li className="flex gap-4 rounded-2xl border border-white/70 bg-white/55 px-5 py-4">
-      <span
-        className={cx(
-          "grid size-7 shrink-0 place-items-center rounded-full text-sm font-medium",
-          active ? "bg-ink text-card" : "border border-ink/15 bg-white/70 text-ink-soft",
-        )}
-      >
-        {n}
-      </span>
+    <li className="flex gap-4 rounded-2xl bg-card px-5 py-4">
+      <span className={cx("grid size-7 shrink-0 place-items-center rounded-full text-sm font-medium", active ? "bg-ink text-paper" : "bg-paper-deep text-ink-soft")}>{n}</span>
       <div className="min-w-0 flex-1">
-        <h2 className="font-medium text-ink">{title}</h2>
-        <div className="mt-1 text-[15px] leading-relaxed text-ink/70">{children}</div>
+        <h3 className="font-medium text-ink">{title}</h3>
+        <div className="mt-1 text-[15px] leading-relaxed text-ink-soft">{children}</div>
       </div>
     </li>
   );
