@@ -1,13 +1,10 @@
 "use client";
 import { useSpring } from "@/hooks/useSpring";
-import { METRICS, type MetricKey } from "@/lib/metrics";
+import { METRICS } from "@/lib/metrics";
+import type { Weight } from "@/lib/summary";
 import { METRIC_ICONS } from "./icons";
 
-export interface Weight {
-  key: MetricKey;
-  /** 0–1: jak daleko poza złotym środkiem */
-  severity: number;
-}
+export type { Weight } from "@/lib/summary";
 
 interface Props {
   low: Weight[];

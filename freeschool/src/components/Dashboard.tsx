@@ -1,15 +1,15 @@
 "use client";
 import { AlertTriangle } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNow } from "@/hooks/useNow";
 import { useRoomData, useRooms } from "@/hooks/useRoomData";
-import { balanceIndex, computeStatuses, isManual, ledColor } from "@/lib/balance";
+import { isManual } from "@/lib/balance";
 import { api } from "@/lib/client";
 import { publicEnv } from "@/lib/env";
-import { METRIC_KEYS, isNum } from "@/lib/metrics";
+import { METRIC_KEYS } from "@/lib/metrics";
+import { summarize } from "@/lib/summary";
 import type { Room, Settings } from "@/lib/types";
-import type { Weight } from "./BalanceScale";
 import { Controls } from "./Controls";
 import { EventLog } from "./EventLog";
 import { Header } from "./Header";
@@ -26,16 +26,14 @@ interface Health {
   auth: boolean;
 }
 
-export function Dashboard() {
+export function Dashboard({ roomId }: { roomId: string | null }) {
   const { missing } = publicEnv();
   if (missing.length) return <ConfigError missing={missing} />;
-  return <DashboardInner />;
+  return <DashboardInner roomId={roomId} />;
 }
 
-function DashboardInner() {
+function DashboardInner({ roomId }: { roomId: string | null }) {
   const router = useRouter();
-  const pathname = usePathname();
-  const params = useSearchParams();
   const { rooms, error: roomsError, reload: reloadRooms } = useRooms();
   const [health, setHealth] = useState<Health | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -45,33 +43,19 @@ function DashboardInner() {
     api<Health>("/api/health").then(setHealth).catch(() => setHealth(null));
   }, []);
 
-  const requested = params.get("room");
-  const room = rooms?.find((r) => r.id === requested) ?? rooms?.[0] ?? null;
+  const room = rooms?.find((r) => r.id === roomId) ?? rooms?.[0] ?? null;
   const data = useRoomData(room?.id ?? null);
 
   const selectRoom = useCallback(
-    (id: string) => router.replace(`${pathname}?room=${id}`, { scroll: false }),
-    [router, pathname],
+    (id: string) => router.push(`/sala/${id}`),
+    [router],
   );
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
-  const derived = useMemo(() => {
-    const s = data.settings;
-    const r = data.reading;
-    if (!s) return null;
-    const values = r ?? {};
-    const status = computeStatuses(values, s);
-    const weights = (side: "low" | "high"): Weight[] =>
-      METRIC_KEYS.filter((k) => status[k] === side).map((k) => {
-        const v = (values as Record<string, number | null>)[k];
-        const min = s[`${k}_min`];
-        const max = s[`${k}_max`];
-        const span = Math.max(1e-6, max - min);
-        const dist = isNum(v) ? (side === "low" ? min - v : v - max) : 0;
-        return { key: k, severity: Math.max(0, Math.min(1, dist / span)) };
-      });
-    return { status, low: weights("low"), high: weights("high"), balance: balanceIndex(status), led: ledColor(status) };
-  }, [data.settings, data.reading]);
+  const derived = useMemo(
+    () => (data.settings ? summarize(data.reading, data.settings) : null),
+    [data.settings, data.reading],
+  );
 
   if (roomsError?.kind === "schema") return <SchemaMissing message={roomsError.message} />;
   if (roomsError) return <LoadFailed message={roomsError.message} />;

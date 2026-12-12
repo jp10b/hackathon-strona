@@ -1,5 +1,6 @@
 "use client";
-import { Hand, LogOut, Scale, Settings2, Zap } from "lucide-react";
+import { ArrowLeft, Hand, LogOut, Scale, Settings2, Zap } from "lucide-react";
+import Link from "next/link";
 import { clockTime, relativeTime } from "@/lib/client";
 import type { Room } from "@/lib/types";
 import { cx } from "./ui";
@@ -33,15 +34,16 @@ export function Header({
 
   return (
     <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
-      <div className="flex items-center gap-3">
-        <span className="grid size-10 place-items-center rounded-full bg-ink text-gold-soft">
-          <Scale className="size-5" strokeWidth={1.8} />
+      <Link href="/" className="group flex items-center gap-3" aria-label="Wróć do widoku szkoły">
+        <span className="grid size-10 place-items-center rounded-full bg-ink text-gold-soft transition-transform group-hover:-translate-x-0.5">
+          <Scale className="size-5 group-hover:hidden" strokeWidth={1.8} />
+          <ArrowLeft className="hidden size-5 group-hover:block" strokeWidth={1.8} />
         </span>
         <div className="leading-tight">
           <p className="font-serif text-2xl font-semibold">Równowaga</p>
-          <p className="text-xs text-ink-faint">złoty środek w klasie</p>
+          <p className="text-xs text-ink-faint group-hover:text-gold-deep">← wszystkie sale</p>
         </div>
-      </div>
+      </Link>
 
       <label className="sr-only" htmlFor="room-select">Sala</label>
       <select

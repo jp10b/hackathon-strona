@@ -15,7 +15,7 @@ Każdy parametr ma dwie skrajności i złoty środek pośrodku:
 | Postawa przy ławce | Garbienie się | Dobra odległość | Odchylenie | HC-SR04 |
 | Zatłoczenie sali | Pusto | Właściwa liczba osób | Tłok | 2 czujniki w drzwiach |
 
-**Stack:** Next.js 16 (App Router, TypeScript, Cache Components), Tailwind CSS 4, Supabase (Postgres, Realtime, RLS), zod, Recharts, lucide-react, Vercel (cron), Slack Incoming Webhook.
+**Stack:** Next.js 16 (App Router, TypeScript, Cache Components), Tailwind CSS 4, three.js + react-three-fiber (makieta 3D), Supabase (Postgres, Realtime, RLS), zod, Recharts, lucide-react, Vercel (cron), Slack Incoming Webhook.
 
 ```
 ESP32 ──POST /api/ingest──▶ Next.js API ──▶ decide() ──▶ Supabase (readings, room_state, events)
@@ -106,9 +106,27 @@ npm run simulate -- --key <api_key> [--url http://localhost:3000] [--interval 3]
 | `noisy` | hałas i dużo ruchu |
 | `sunny` | ostre słońce, żaluzje przysłaniają się krokowo co 25% |
 
+**Cała szkoła naraz.** Podaj kilka kluczy i scenariuszy po przecinku. Scenariusze są przypisywane salom po kolei:
+
+```bash
+npm run simulate -- --key k1,k2,k3,k4,k5 --scenario normal,stuffy,hot,cold,sunny
+```
+
 Pomysł na demo: uruchom `--scenario stuffy` i obserwuj, jak waga przechyla się w prawo, automat otwiera okno, a CO₂ wraca do złotego środka. Potem kliknij w panelu „Zamknięte” przy oknie. Symulator odbierze ręczną komendę przy kolejnym odczycie, a znacznik w nagłówku pokaże „Ręcznie do HH:MM”.
 
 > Sygnał przerwy włącza się po `break_after_min` minutach bez ruchu. Na demo ustaw w panelu np. 1 min.
+
+### Widok szkoły (3D)
+
+Strona główna `/` pokazuje makietę 3D wszystkich sal (three.js + react-three-fiber). Każda sala reaguje na dane na żywo:
+
+- cokół sali ma kolor stanu: złoty to równowaga, niebieski przechył w stronę „za mało”, czerwony w stronę „za dużo”. Przy indeksie poniżej 60% cokół pulsuje;
+- okno otwiera się, kaloryfer świeci przy włączonym ogrzewaniu, a żaluzje opadają według `blinds_pct`;
+- przy ostrym świetle na podłodze pojawia się plama słońca, przy dusznym powietrzu w sali unosi się mgiełka, a przy hałasie rozchodzą się czerwone fale;
+- uczniów w ławkach jest tylu, ile wynika z `occupancy`. Pochylają się przy złej postawie i podskakują przy chaosie;
+- nad każdą salą wisi złota waga, która przechyla się w stronę skrajności.
+
+Kliknięcie sali przybliża kamerę i otwiera jej dashboard (`/sala/<id>`). Pod makietą są karty sal, które działają też na telefonie i z czytnikiem ekranu.
 
 ## 5. Deploy na Vercel
 
@@ -270,7 +288,9 @@ supabase/migrations/…_rownowaga.sql   schemat, RLS, RPC, Realtime, seed
 scripts/simulate.mjs                  symulator ESP32
 src/proxy.ts                          ochrona hasłem (Next 16: proxy zamiast middleware)
 src/app/api/*/route.ts                API
-src/app/page.tsx, login/              dashboard i logowanie
+src/app/page.tsx                      widok szkoły (makieta 3D)
+src/app/sala/[id]/page.tsx, login/    dashboard sali i logowanie
+src/components/school/                SchoolScene (three.js), SchoolView
 src/components/                       BalanceScale (waga SVG), MetricCard, HistoryChart, Controls, EventLog, SettingsPanel…
 src/hooks/useRoomData.ts              Realtime + polling 15 s
 src/lib/metrics.ts                    metadane wag (jedno źródło prawdy)
