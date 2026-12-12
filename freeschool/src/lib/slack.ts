@@ -56,18 +56,32 @@ function panelButton(): SlackBlock {
   };
 }
 
-/** Alert: ⚠️ + nazwa sali + lista problemów + link do panelu */
-export function alertMessage(roomName: string, problems: string[]) {
-  const text = `⚠️ ${roomName}: sala wychodzi z równowagi (${problems.length})`;
+export interface AlertItem {
+  /** Pełny komunikat zdarzenia, np. „Hałas: Za głośno (82 dB)” */
+  message: string;
+  /** Krótko, do podglądu powiadomienia, np. „Za głośno” */
+  headline: string;
+  /** Co zrobić, np. „Sprawdź, co się dzieje w sali.” */
+  advice: string | null;
+}
+
+const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+
+/** Alert: ⚠️ + nazwa sali + lista problemów z podpowiedzią + link do panelu */
+export function alertMessage(roomName: string, items: AlertItem[], extra: string[] = []) {
+  // tekst podglądu (powiadomienie na telefonie): przy jednym problemie od razu z podpowiedzią
+  const first = items[0];
+  const text =
+    items.length === 1 && first.advice
+      ? `⚠️ ${roomName}: ${first.headline} – ${lowerFirst(first.advice)}`
+      : `⚠️ ${roomName}: ${items.map((i) => i.headline).join(", ")}`;
+
+  const lines = items.map((i) => `• *${i.message}*${i.advice ? `\n      ${i.advice}` : ""}`);
+  lines.push(...extra.map((e) => `• ${e}`));
+
   const blocks: SlackBlock[] = [
-    {
-      type: "section",
-      text: { type: "mrkdwn", text: `⚠️ *${roomName}* – sala wychodzi z równowagi` },
-    },
-    {
-      type: "section",
-      text: { type: "mrkdwn", text: problems.map((p) => `• ${p}`).join("\n") },
-    },
+    { type: "section", text: { type: "mrkdwn", text: `⚠️ *${roomName}* – sala wychodzi z równowagi` } },
+    { type: "section", text: { type: "mrkdwn", text: lines.join("\n") } },
     panelButton(),
   ];
   return { text, blocks };

@@ -59,7 +59,7 @@ ESP32 ──POST /api/ingest──▶ Next.js API ──▶ decide() ──▶ S
 Bez `SLACK_WEBHOOK_URL` aplikacja działa normalnie, tylko nic nie wysyła na Slacka.
 
 Na Slacka trafiają:
-- **alerty**: jedna zbiorcza wiadomość ⚠️, gdy wagi wychodzą poza złoty środek. Obowiązuje odstęp `alert_cooldown_min` dla tej samej metryki i skrajności. Alerty można wyłączyć w ustawieniach sali (`slack_alerts`),
+- **alerty**: jedna zbiorcza wiadomość ⚠️, gdy wagi wychodzą poza złoty środek. Każdy problem ma podpowiedź, co zrobić, np. „⚠️ Sala 101: Za głośno – sprawdź, co się dzieje w sali.”. Teksty podpowiedzi są w `src/lib/metrics.ts` (pole `advice`). Obowiązuje odstęp `alert_cooldown_min` dla tej samej metryki i skrajności. Alerty można wyłączyć w ustawieniach sali (`slack_alerts`),
 - **raporty**: indeks równowagi, a dla każdej wagi średnia, % czasu w normie i dominująca skrajność, plus liczba alertów. Raport wysyła przycisk w panelu, a codziennie także cron.
 
 ## 3. Uruchomienie lokalne
