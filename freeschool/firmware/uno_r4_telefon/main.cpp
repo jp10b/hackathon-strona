@@ -27,6 +27,8 @@ struct Sala {
 } sala;
 
 unsigned long zmiana = 0;        // millis() ostatniej zmiany z telefonu (0 = jeszcze nie było)
+unsigned long kontakt = 0;       // millis() ostatniego zapytania telefonu (strona pyta co 10 s)
+const unsigned long TELEFON_MS = 15000;
 unsigned long zmian = 0, pytaniaWykonawcy = 0;
 bool przerysuj = true;
 
@@ -59,6 +61,24 @@ void wiersz(int y, const char *nazwa, const char *wartosc, float v, float min, f
   pasek(y + 3, v, min, max, lo, hi);
 }
 
+// Nagłówek: czy telefon jest połączony (pyta co 10 s) i kiedy była ostatnia zmiana
+void odswiezNaglowek() {
+  char s[24];
+  bool polaczony = kontakt && millis() - kontakt < TELEFON_MS;
+  tft.setTextSize(1);
+  tft.setTextColor(polaczony ? TFT_GREEN : kontakt ? TFT_YELLOW : TFT_LIGHTGREY, TFT_NAVY);
+  tft.setCursor(200, 4);
+  if (polaczony) snprintf(s, sizeof(s), "telefon polaczony ");
+  else if (kontakt) snprintf(s, sizeof(s), "telefon: brak %3lus", (millis() - kontakt) / 1000);
+  else snprintf(s, sizeof(s), "czekam na telefon ");
+  tft.print(s);
+  tft.setTextColor(TFT_LIGHTGREY, TFT_NAVY);
+  tft.setCursor(200, 15);
+  if (zmiana) snprintf(s, sizeof(s), "zmiana %4lus temu ", (millis() - zmiana) / 1000);
+  else snprintf(s, sizeof(s), "jeszcze bez zmian ");
+  tft.print(s);
+}
+
 void odswiezEkran() {
   char s[40], w[12];
   if (przerysuj) {
@@ -70,13 +90,7 @@ void odswiezEkran() {
     tft.print("Rownowaga Klasy");
     przerysuj = false;
   }
-  // nagłówek: kiedy była ostatnia zmiana z telefonu
-  tft.setTextSize(1);
-  tft.setTextColor(zmiana ? TFT_GREEN : TFT_LIGHTGREY, TFT_NAVY);
-  tft.setCursor(200, 9);
-  if (!zmiana) snprintf(s, sizeof(s), "czekam na telefon");
-  else snprintf(s, sizeof(s), "telefon %4lus temu ", (millis() - zmiana) / 1000);
-  tft.print(s);
+  odswiezNaglowek();
 
   dtostrf(sala.temp, 5, 1, w); strcat(w, "C");
   wiersz(36, "Temp", w, sala.temp, 15, 30, 20, 24);
@@ -201,6 +215,11 @@ void obsluzTelefon() {
     if (pierwsza && len < (int)sizeof(linia) - 1) linia[len++] = ch;
   }
   if (pierwsza) linia[len] = 0;
+  if (strncmp(linia, "GET /", 5) == 0) {
+    bool nowy = !kontakt || millis() - kontakt >= TELEFON_MS;
+    kontakt = millis();
+    if (nowy) odswiezNaglowek();                 // od razu „telefon polaczony”
+  }
 
   char json[160];
   if (strncmp(linia, "GET /ustaw?", 11) == 0) {
@@ -260,7 +279,8 @@ void setup() {
 void loop() {
   obsluzTelefon();
   obsluzWykonawce();
-  static unsigned long tEkran = 0, tLog = 0;
+  static unsigned long tEkran = 0, tLog = 0, tNaglowek = 0;
+  if (millis() - tNaglowek > 1000) { tNaglowek = millis(); odswiezNaglowek(); }
   if (millis() - tEkran > 10000) { tEkran = millis(); odswiezEkran(); }   // pełne odświeżenie co 10 s
   if (millis() - tLog > 10000) {
     tLog = millis();
