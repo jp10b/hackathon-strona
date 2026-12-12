@@ -1,6 +1,9 @@
 import BackgroundTasks
 import Foundation
+import OSLog
 import UserNotifications
+
+private let nlog = Logger(subsystem: "pl.freeschool.app", category: "notify")
 
 /// Powiadomienia lokalne o alertach z dziennika sal.
 /// Bez płatnego konta Apple nie ma pushy z serwera, więc telefon sam pilnuje nowych zdarzeń:
@@ -21,6 +24,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// Kliknięte powiadomienie → id sali do otwarcia
     var onOpenRoom: ((String) -> Void)?
+    var onOpenAlerts: (() -> Void)?
     var roomNames: [String: String] = [:]
 
     var enabled: Bool {
@@ -71,12 +75,31 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let last = lastSeenId
         let fresh = events.filter { $0.id > last }.sorted { $0.id < $1.id }
         guard let maxId = fresh.last?.id else { return }
+        nlog.info("nowe zdarzenia: \(fresh.count) (id \(last) → \(maxId))")
         defaults.set(maxId, forKey: K.lastId)
         guard enabled else { return }
         let muted = mutedRooms
-        for e in fresh where !muted.contains(e.roomId) && (e.isAlert || (includeActions && e.kind == "action")) {
-            post(e)
+        let wanted = fresh.filter { !muted.contains($0.roomId) && ($0.isAlert || (includeActions && $0.kind == "action")) }
+        // po dłuższej przerwie nie zasypujemy telefonu – jedno zbiorcze powiadomienie
+        if wanted.count > 3 {
+            postSummary(wanted)
+        } else {
+            wanted.forEach(post)
         }
+    }
+
+    private func postSummary(_ events: [RoomEvent]) {
+        let alerts = events.filter(\.isAlert)
+        let rooms = Array(Set(events.map { roomNames[$0.roomId] ?? "Sala" })).sorted()
+        let c = UNMutableNotificationContent()
+        c.title = alerts.isEmpty ? "freeschool" : "⚠️ \(alerts.count) \(alerts.count < 5 ? "nowe alerty" : "nowych alertów")"
+        c.body = "\(rooms.joined(separator: ", ")). Otwórz zakładkę Alerty, żeby zobaczyć szczegóły."
+        c.sound = .default
+        c.userInfo = ["tab": "alerts"]
+        unread += alerts.count
+        c.badge = NSNumber(value: unread)
+        nlog.info("powiadomienie zbiorcze: \(events.count)")
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "summary-\(events.last?.id ?? 0)", content: c, trigger: nil))
     }
 
     private func post(_ e: RoomEvent) {
@@ -94,7 +117,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             c.interruptionLevel = .timeSensitive
         }
         let req = UNNotificationRequest(identifier: "event-\(e.id)", content: c, trigger: nil)
-        UNUserNotificationCenter.current().add(req)
+        nlog.info("powiadomienie: \(c.title, privacy: .public) – \(e.message, privacy: .public)")
+        UNUserNotificationCenter.current().add(req) { err in
+            if let err { nlog.error("powiadomienie odrzucone: \(err.localizedDescription, privacy: .public)") }
+        }
     }
 
     /// Próbne powiadomienie po kilku sekundach – można zablokować telefon i zobaczyć je na ekranie blokady.
@@ -116,9 +142,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        let id = response.notification.request.content.userInfo["roomId"] as? String
+        let info = response.notification.request.content.userInfo
+        let id = info["roomId"] as? String
+        let tab = info["tab"] as? String
         await MainActor.run {
-            if let id { self.onOpenRoom?(id) }
+            if let id { self.onOpenRoom?(id) } else if tab == "alerts" { self.onOpenAlerts?() }
         }
     }
 

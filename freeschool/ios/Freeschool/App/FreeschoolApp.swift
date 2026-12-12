@@ -17,6 +17,7 @@ struct FreeschoolApp: App {
                 .onAppear {
                     Notifier.shared.setUp()
                     Notifier.shared.onOpenRoom = { [store] id in store.openRoom(id) }
+                    Notifier.shared.onOpenAlerts = { [store] in store.selectedTab = .alerts }
                 }
                 .task {
                     // parametry do zrzutów ekranu z symulatora: -fsNoPrompt YES -fsTab alerts -fsRoom "Sala 103"
@@ -27,6 +28,18 @@ struct FreeschoolApp: App {
                     case "settings": store.selectedTab = .settings
                     default: break
                     }
+                    if d.bool(forKey: "fsPing") {
+                        do {
+                            try await ControlAPI.health()
+                            log.info("ping panelu: OK \(ControlAPI.baseURLString)")
+                            for _ in 0..<40 where store.rooms.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
+                            if let r = store.rooms.first(where: { $0.room.name == "Sala 101" }) {
+                                try await store.control(r.id, ["resume_auto": true])
+                                log.info("sterowanie: OK, okno=\(store.room(r.id)?.state?.windowOpen ?? false) wentylator=\(store.room(r.id)?.state?.fanOn ?? false)")
+                            }
+                        } catch { log.error("ping/sterowanie: \(error.localizedDescription)") }
+                    }
+                    if d.bool(forKey: "fsWidget") { await WidgetSnapshot.render(store: store) }
                     if let name = d.string(forKey: "fsRoom") {
                         for _ in 0..<40 where store.rooms.isEmpty { try? await Task.sleep(for: .milliseconds(250)) }
                         if let r = store.rooms.first(where: { $0.room.name == name || $0.id == name }) { store.openRoom(r.id) }
