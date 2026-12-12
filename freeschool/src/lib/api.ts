@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_rethrow } from "next/navigation";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { AUTH_COOKIE, isAuthorizedCookie } from "./auth";
@@ -31,6 +32,7 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response
     try {
       return await fn(...args);
     } catch (err) {
+      unstable_rethrow(err); // wewnętrzne sygnały Next.js (np. prerendering) idą dalej
       if (err instanceof ConfigError) return jsonError(503, err.message, { missing: err.missing });
       if (err instanceof SyntaxError) return jsonError(400, "Niepoprawny JSON w body");
       console.error("[api]", err);

@@ -1,26 +1,83 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * Równowaga – motyw „papier i złoto”.
+ * Złoto = złoty środek. Chłodny błękit = skrajność „low”. Ciepła czerwień = skrajność „high”.
+ */
+@theme {
+  --color-paper: #f3eee2;
+  --color-paper-deep: #e8e0cd;
+  --color-card: #fbf8f1;
+  --color-line: #ddd3bd;
+  --color-ink: #1e1a15;
+  --color-ink-soft: #5a5246;
+  --color-ink-faint: #8c8373;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-gold: #b8892b;
+  --color-gold-deep: #86621a;
+  --color-gold-soft: #ecdcae;
+  --color-gold-wash: #f6edd3;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --color-low: #36668f;
+  --color-low-soft: #d3e1ec;
+  --color-low-wash: #e9f0f5;
+
+  --color-high: #c24a26;
+  --color-high-soft: #f2d3c4;
+  --color-high-wash: #f9e9e1;
+
+  --font-serif: "Fraunces Variable", ui-serif, Georgia, serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", monospace;
+
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
   }
 }
 
+:root {
+  color-scheme: light;
+}
+
+html {
+  background-color: var(--color-paper);
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  /* delikatne ziarno papieru */
+  background-image:
+    radial-gradient(ellipse at 15% -10%, rgb(255 255 255 / 0.65), transparent 55%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.28 0 0 0 0 0.18 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-attachment: fixed;
+}
+
+.font-serif {
+  font-variation-settings: "opsz" 96;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: var(--color-gold-soft);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold-deep);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
