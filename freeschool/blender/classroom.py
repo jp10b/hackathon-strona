@@ -22,7 +22,7 @@ from mathutils import Vector, Matrix, Euler
 HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in dir() else None
 OUT = os.environ.get(
     "CLASSROOM_OUT",
-    "/Users/infotech/Projects/hackathon/freeschool/public/models/classroom.glb",
+    os.path.join(HERE or os.getcwd(), "..", "public", "models", "classroom.glb"),
 )
 EXPORT = os.environ.get("CLASSROOM_EXPORT", "1") == "1"
 
