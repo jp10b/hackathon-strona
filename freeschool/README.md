@@ -77,11 +77,11 @@ npm run dev                    # http://localhost:3000
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | klucz publishable (przeglądarka, tylko odczyt) |
 | `SUPABASE_SECRET_KEY` | klucz secret (tylko serwer: ingest, sterowanie, ustawienia) |
 | `SLACK_WEBHOOK_URL` | Incoming Webhook; pusty = bez Slacka |
-| `ALLOWED_EMAILS` | kto może się zalogować przez Google: adresy lub domeny po przecinku (`anna@szkola.pl,@lo5.edu.pl`); `*` wpuszcza każde konto Google |
+| `ALLOWED_EMAILS` | kto może się zalogować przez Google: adresy lub domeny po przecinku (`anna@szkola.pl,@lo5.edu.pl`); puste lub `*` = **każde konto Google** |
 | `AUTH_SECRET` | opcjonalny sekret podpisu sesji (domyślnie `SUPABASE_SECRET_KEY`) |
 | `ADMIN_PASSWORD` | opcjonalne hasło awaryjne; **bez `ALLOWED_EMAILS` i bez hasła panel jest otwarty** (wygodne na demo) |
 
-**Logowanie przez Google** (Supabase Auth): w Google Cloud Console utwórz klienta OAuth typu *Web application* z adresem przekierowania `https://<projekt>.supabase.co/auth/v1/callback`. W Supabase włącz **Authentication → Sign In / Providers → Google** i wklej Client ID oraz Client Secret. W **Authentication → URL Configuration** dodaj do *Redirect URLs* `http://localhost:3000/login` oraz `https://<twoja-domena>/login`. Na koniec ustaw `ALLOWED_EMAILS`.
+**Logowanie przez Google** (Supabase Auth): w Google Cloud Console utwórz klienta OAuth typu *Web application* z adresem przekierowania `https://<projekt>.supabase.co/auth/v1/callback`. W Supabase włącz **Authentication → Sign In / Providers → Google** i wklej Client ID oraz Client Secret. W **Authentication → URL Configuration** dodaj do *Redirect URLs* `http://localhost:3000/login` oraz `https://<twoja-domena>/login`. Domyślnie zaloguje się każde konto Google; `ALLOWED_EMAILS` służy do zawężenia dostępu.
 
 | `CRON_SECRET` | sekret dla Vercel Cron (`Authorization: Bearer …`) |
 | `APP_URL` | adres panelu (link w wiadomościach na Slacku) |

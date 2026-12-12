@@ -1,7 +1,7 @@
 /**
  * Dostęp do panelu. Dwie drogi do tego samego cookie rw_auth:
  *  - Google (Supabase Auth): cookie to podpisana sesja "email.wygasa.podpis",
- *    a e-mail musi być na liście ALLOWED_EMAILS,
+ *    a e-mail musi pasować do ALLOWED_EMAILS (brak listy = każde konto Google),
  *  - hasło awaryjne ADMIN_PASSWORD: cookie = SHA-256(hasło + ":rownowaga").
  * Web Crypto – działa w proxy i w route handlerach.
  */
@@ -13,9 +13,9 @@ export interface Session {
   email: string;
 }
 
-/** Wpisy z ALLOWED_EMAILS: pełne adresy albo całe domeny ("@szkola.pl") albo "*" = każde konto Google. */
+/** Wpisy z ALLOWED_EMAILS: pełne adresy albo całe domeny ("@szkola.pl") albo "*" = każde konto Google. Pusta zmienna działa jak "*". */
 export function allowedEmails(): string[] {
-  return (process.env.ALLOWED_EMAILS ?? "")
+  return (process.env.ALLOWED_EMAILS?.trim() || "*")
     .split(",")
     .map((entry) => entry.trim().toLowerCase())
     .filter(Boolean);
@@ -28,7 +28,7 @@ export function isEmailAllowed(email: string, list = allowedEmails()): boolean {
 
 /** false = panel otwarty (nie ustawiono ani hasła, ani listy e-maili). */
 export function authEnabled(): boolean {
-  return Boolean(process.env.ADMIN_PASSWORD) || allowedEmails().length > 0;
+  return Boolean(process.env.ADMIN_PASSWORD || process.env.ALLOWED_EMAILS?.trim());
 }
 
 function hex(buffer: ArrayBuffer): string {

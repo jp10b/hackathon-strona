@@ -32,6 +32,14 @@ describe("isEmailAllowed", () => {
     expect(isEmailAllowed("ktokolwiek@gmail.com", ["*"])).toBe(true);
     expect(isEmailAllowed("ktokolwiek@gmail.com", [])).toBe(false);
   });
+
+  it("lets every Google account in when ALLOWED_EMAILS is missing or empty", () => {
+    expect(isEmailAllowed("ktokolwiek@gmail.com")).toBe(true);
+    process.env.ALLOWED_EMAILS = " ";
+    expect(isEmailAllowed("ktokolwiek@gmail.com")).toBe(true);
+    process.env.ALLOWED_EMAILS = "anna@szkola.pl";
+    expect(isEmailAllowed("ktokolwiek@gmail.com")).toBe(false);
+  });
 });
 
 describe("session cookie", () => {
@@ -61,6 +69,12 @@ describe("isAuthorizedCookie", () => {
     expect(await isAuthorizedCookie(token)).toBe(true);
     process.env.ALLOWED_EMAILS = "ewa@szkola.pl";
     expect(await isAuthorizedCookie(token)).toBe(false);
+  });
+
+  it("accepts any Google session next to the fallback password when there is no list", async () => {
+    process.env.ADMIN_PASSWORD = "sekret";
+    expect(await isAuthorizedCookie(await sessionToken("ktokolwiek@gmail.com"))).toBe(true);
+    expect(await isAuthorizedCookie(undefined)).toBe(false);
   });
 
   it("still accepts the fallback password cookie", async () => {

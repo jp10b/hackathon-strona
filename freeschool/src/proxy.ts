@@ -7,8 +7,25 @@ import { AUTH_COOKIE, isAuthorizedCookie } from "@/lib/auth";
  */
 const PUBLIC_PATHS = ["/login", "/api/login", "/api/ingest", "/api/commands", "/api/weather", "/api/report"];
 
+/** Adres z ?next=, ale tylko w obrębie tej aplikacji; w innym razie panel. */
+function afterLogin(request: NextRequest): URL {
+  const home = new URL("/dashboard", request.url);
+  const next = request.nextUrl.searchParams.get("next");
+  if (!next?.startsWith("/") || !URL.canParse(next, request.url)) return home;
+  const target = new URL(next, request.url);
+  return target.origin === home.origin && target.pathname !== "/login" ? target : home;
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+
+  // Zalogowany nie ogląda formularza drugi raz. Powrót z Google (code) musi się jednak dokończyć.
+  if (pathname === "/login" && !request.nextUrl.searchParams.has("code")) {
+    return (await isAuthorizedCookie(request.cookies.get(AUTH_COOKIE)?.value))
+      ? NextResponse.redirect(afterLogin(request))
+      : NextResponse.next();
+  }
+
   // landing page jest publiczny, panel nauczyciela mieszka pod /dashboard
   if (pathname === "/" || PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     return NextResponse.next();
