@@ -155,8 +155,9 @@ background:#e5a50f;color:#111}#ok{text-align:center;margin-top:10px;font-size:14
 const f=document.getElementById('f'),ok=document.getElementById('ok');let edytuje=false;
 f.addEventListener('input',()=>edytuje=true);
 function pokaz(s){if(edytuje)return;for(const k in s){const e=f.elements[k];if(e)e.value=s[k];}}
+let polaczono=false;
 async function stan(){try{const r=await fetch('/stan',{cache:'no-store'});pokaz(await r.json());
-ok.textContent='stan z UNO: '+new Date().toLocaleTimeString();}catch(e){ok.textContent='brak polaczenia z UNO';}}
+ok.textContent='stan z UNO: '+new Date().toLocaleTimeString();if(!polaczono){polaczono=true;wlacz();}}catch(e){ok.textContent='brak polaczenia z UNO';}}
 f.addEventListener('submit',async e=>{e.preventDefault();const q=new URLSearchParams(new FormData(f));
 try{const r=await fetch('/ustaw?'+q,{cache:'no-store'});edytuje=false;pokaz(await r.json());
 ok.textContent='wyslano '+new Date().toLocaleTimeString();}catch(e){ok.textContent='nie udalo sie wyslac';}});
@@ -177,7 +178,11 @@ fetch('/ustaw?'+(an?'g='+g+'&':'')+'r='+r+'&c=1',{cache:'no-store'}).then(()=>ok
 .catch(()=>ok.textContent='brak polaczenia z UNO').finally(()=>wysyla=false);}}
 function wylacz(){wlaczone=false;clearInterval(petla);window.removeEventListener('devicemotion',naRuch);
 if(strumien)strumien.getTracks().forEach(t=>t.stop());if(ac)ac.close();an=null;cz.textContent='Mikrofon i ruch telefonu: WLACZ';}
-cz.onclick=async()=>{if(wlaczone)return wylacz();
+cz.onclick=()=>wlaczone?wylacz():wlacz();
+// Chrome może wstrzymać dźwięk do pierwszego dotknięcia strony – wtedy odblokowujemy przy dowolnym dotyku
+function odblokuj(){if(ac&&ac.state==='suspended')ac.resume().then(()=>czi.textContent='Mikrofon i ruch dzialaja. Wysylka co 1 s.');}
+['pointerdown','touchstart','keydown'].forEach(t=>document.addEventListener(t,odblokuj,{passive:true}));
+async function wlacz(){if(wlaczone)return;
 if(!window.isSecureContext){czi.innerHTML='Chrome pozwala na mikrofon i czujniki tylko przez https. Na pokaz: w Chrome wpisz <b>chrome://flags</b>, wyszukaj <b>Insecure origins treated as secure</b>, wpisz <b>http://192.168.4.1</b>, ustaw Enabled i kliknij Relaunch. Potem wroc tutaj.';return;}
 let info='';
 try{strumien=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
@@ -186,7 +191,8 @@ ac=new AudioContext();an=ac.createAnalyser();an.fftSize=1024;ac.createMediaStrea
 if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission){try{await DeviceMotionEvent.requestPermission();}catch(e){}}
 window.addEventListener('devicemotion',naRuch);
 wlaczone=true;cz.textContent='Mikrofon i ruch telefonu: WYLACZ';petla=setInterval(krok,200);
-czi.textContent=info+'Mow albo klaszcz: rosnie Gwar. Ruszaj telefonem: rosnie Ruch. Wysylka co 1 s.';};
+czi.textContent=info+'Mow albo klaszcz: rosnie Gwar. Ruszaj telefonem: rosnie Ruch. Wysylka co 1 s.';
+if(ac){try{await ac.resume();}catch(e){}if(ac.state==='suspended')czi.textContent=info+'Dotknij ekranu, aby wlaczyc mikrofon (ruch juz dziala).';}}
 </script></body></html>)HTML";
 
 void stanJson(char *buf, size_t n) {
