@@ -1,10 +1,10 @@
 "use client";
-import { Blinds, Coffee, Flame, Lightbulb, PersonStanding, RotateCcw, Wind } from "lucide-react";
+import { Blinds, Coffee, Fan, Flame, Lightbulb, PersonStanding, RotateCcw, Wind } from "lucide-react";
 import { useState } from "react";
 import { api, clockTime } from "@/lib/client";
 import { statusText } from "@/lib/metrics";
 import type { Led, RoomState, Settings } from "@/lib/types";
-import { Button, Card, SectionTitle, Segmented, Switch, cx } from "./ui";
+import { Button, SectionTitle, Segmented, Switch, cx } from "./ui";
 
 const LED_STYLE: Record<Led, { label: string; dot: string }> = {
   green: { label: "Zielony", dot: "bg-[#3f8f52]" },
@@ -33,7 +33,7 @@ export function Controls({
   const [error, setError] = useState<string | null>(null);
   const [blinds, setBlinds] = useState<number | null>(null); // wartość suwaka podczas przeciągania
 
-  async function control(body: Partial<Pick<RoomState, "window_open" | "heating_on" | "blinds_pct">> & { resume_auto?: boolean }) {
+  async function control(body: Partial<Pick<RoomState, "window_open" | "heating_on" | "blinds_pct" | "fan_on">> & { resume_auto?: boolean }) {
     setBusy(true);
     setError(null);
     try {
@@ -63,10 +63,10 @@ export function Controls({
   const blindsValue = blinds ?? state.blinds_pct;
 
   return (
-    <Card className="p-5 md:p-6">
+    <section className="border-b border-line p-5 last:border-b-0">
       <SectionTitle>Sterowanie</SectionTitle>
 
-      <div className="flex items-center justify-between gap-4 rounded-xl bg-gold-wash px-4 py-3">
+      <div className="flex items-center justify-between gap-4 rounded-lg border border-line bg-paper px-4 py-3">
         <div>
           <p className="font-medium">Tryb automatyczny</p>
           <p className="text-sm text-ink-soft">
@@ -105,6 +105,18 @@ export function Controls({
             ]}
           />
         </Row>
+        <Row icon={<Fan className={cx("size-5", state.fan_on && "animate-spin [animation-duration:1.2s]")} />} label="Wentylator">
+          <Segmented
+            label="Wentylator"
+            value={state.fan_on ? "on" : "off"}
+            disabled={busy}
+            onChange={(v) => control({ fan_on: v === "on" })}
+            options={[
+              { value: "off", label: "Wył." },
+              { value: "on", label: "Wł." },
+            ]}
+          />
+        </Row>
         <div>
           <div className="mb-2 flex items-center justify-between">
             <dt className="flex items-center gap-2 font-medium text-ink">
@@ -125,13 +137,13 @@ export function Controls({
             onChange={(e) => setBlinds(Number(e.target.value))}
             onPointerUp={() => blinds !== null && blinds !== state.blinds_pct && control({ blinds_pct: blinds })}
             onKeyUp={() => blinds !== null && blinds !== state.blinds_pct && control({ blinds_pct: blinds })}
-            className="w-full accent-[var(--color-gold-deep)]"
+            className="w-full accent-[var(--color-ink)]"
           />
         </div>
       </dl>
 
       {overrideActive && settings.auto_mode && (
-        <Button variant="gold" className="mt-5 w-full" onClick={() => control({ resume_auto: true })} disabled={busy}>
+        <Button variant="primary" className="mt-5 w-full" onClick={() => control({ resume_auto: true })} disabled={busy}>
           <RotateCcw className="size-4" /> Wróć do automatu
         </Button>
       )}
@@ -162,7 +174,7 @@ export function Controls({
           tone="text-ink"
         />
       </div>
-    </Card>
+    </section>
   );
 }
 
@@ -180,7 +192,7 @@ function Row({ icon, label, children }: { icon: React.ReactNode; label: string; 
 
 function Signal({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: React.ReactNode; tone: string }) {
   return (
-    <div className="rounded-xl bg-paper px-3 py-3">
+    <div className="rounded-lg border border-line bg-paper px-3 py-3">
       <p className="flex items-center gap-1.5 text-xs text-ink-faint">
         {icon}
         {label}

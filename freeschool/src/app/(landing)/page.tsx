@@ -285,7 +285,6 @@ export default function Home() {
         </section>
 
         <section className="relative overflow-hidden border-t border-line px-5 py-28 text-center">
-          <div className="halftone pointer-events-none absolute inset-x-0 -bottom-40 mx-auto h-80 max-w-[900px]" aria-hidden />
           <h2 data-reveal className={`relative ${h2}`}>Równowaga zaczyna się od pomiaru</h2>
           <div data-reveal className="relative mt-9 flex flex-wrap justify-center gap-3">
             <a href="/dashboard" className={primary}>Otwórz panel</a>
@@ -294,16 +293,48 @@ export default function Home() {
         </section>
       </main>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-[1100px] flex-wrap items-center justify-between gap-6 px-5 py-10 text-sm text-mute">
-          <Logo />
-          <nav className="flex flex-wrap gap-6">
+      <footer className="relative overflow-hidden bg-[#f1f1f3] px-5 pb-8 pt-[300px] sm:px-8 sm:pt-[380px]">
+        {/* zdjęcie sali: lekko rozmyte, wtapia się w biel u góry i w szarość stopki u dołu */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 h-[300px] scale-105 bg-[url(/classroom.jpg)] bg-cover bg-[center_88%] blur-[3px] [mask-image:linear-gradient(to_bottom,transparent,#000_30%,#000_55%,transparent)] sm:h-[380px]"
+        />
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-white to-transparent" />
+        <div className="relative flex flex-wrap justify-center gap-3">
+          {[
+            ["/dashboard", "Panel nauczyciela", "Otwórz panel"],
+            ["/login", "Konto Google", "Zaloguj się"],
+          ].map(([href, caption, label]) => (
+            <a
+              key={href}
+              href={href}
+              className="flex h-11 items-center gap-2.5 rounded-xl border border-line bg-[#f6f6f9] pl-3 pr-4 shadow-[inset_0_1px_0_#fff,0_1px_2px_rgb(23_24_26/0.06)] transition-colors hover:bg-white"
+            >
+              <svg viewBox="0 0 32 32" className="size-6 text-[#62708c]" fill="none" stroke="currentColor" strokeWidth="3.4" aria-hidden>
+                <circle cx="11" cy="16" r="5.6" />
+                <circle cx="21" cy="16" r="5.6" />
+              </svg>
+              <span className="leading-none">
+                <span className="block text-[9px] text-mute">{caption}</span>
+                <span className="mt-0.5 block text-sm font-medium">{label}</span>
+              </span>
+            </a>
+          ))}
+        </div>
+
+        <div className="relative mt-8 grid items-end gap-6 text-[15px] text-mute sm:grid-cols-[1fr_auto_1fr]">
+          <nav className="flex flex-wrap justify-center gap-7 sm:justify-start">
             {nav.map(([label, id]) => (
-              <a key={id} href={`#${id}`} className="hover:text-ink">{label}</a>
+              <a key={id} href={`#${id}`} className="transition-colors hover:text-ink">{label}</a>
             ))}
-            <a href="/login" className="hover:text-ink">Zaloguj się</a>
           </nav>
-          <span>© 2026 freeschool</span>
+          <div className="flex justify-center">
+            <Logo muted />
+          </div>
+          <p className="text-center leading-tight sm:text-right">
+            Sala w złotym środku
+            <span className="mt-1 block text-xs text-ink">2026 © freeschool</span>
+          </p>
         </div>
       </footer>
       <RevealObserver />

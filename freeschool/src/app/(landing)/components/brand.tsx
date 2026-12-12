@@ -6,10 +6,10 @@ export const nav = [
   ["Po co", "po-co"],
 ] as const;
 
-export function Logo() {
+export function Logo({ muted = false }: { muted?: boolean }) {
   return (
-    <a href="#top" className="text-ink" aria-label="freeschool">
-      <Wordmark className="h-7" />
+    <a href="#top" className={muted ? "text-mute transition-colors hover:text-ink" : "text-ink"} aria-label="freeschool">
+      <Wordmark className={muted ? "h-5" : "h-7"} />
     </a>
   );
 }

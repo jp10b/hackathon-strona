@@ -32,6 +32,7 @@ const STATE: DecideState = {
   window_open: false,
   heating_on: false,
   blinds_pct: 0,
+  fan_on: false,
   override_until: null,
 };
 
@@ -42,6 +43,7 @@ function run(partial: Partial<Omit<DecideInput, "settings" | "state">> & {
   state?: Partial<DecideState>;
 }) {
   return decide({
+    weather: partial.weather,
     values: partial.values ?? {},
     settings: { ...SETTINGS, ...partial.settings },
     state: { ...STATE, ...partial.state },
@@ -181,7 +183,7 @@ describe("tryb ręczny", () => {
 
   it("przy wyłączonym automacie nie zmienia elementów wykonawczych", () => {
     const d = run({ values: extreme, settings: { auto_mode: false } });
-    expect(d.actuators).toEqual({ window_open: false, heating_on: false, blinds_pct: 0 });
+    expect(d.actuators).toEqual({ window_open: false, heating_on: false, blinds_pct: 0, fan_on: false });
     expect(d.actions).toHaveLength(0);
     expect(d.signals.manual).toBe(true);
     // statusy i sygnały dalej są liczone
@@ -231,5 +233,53 @@ describe("sygnały", () => {
     const d = run({ values: { temperature: 22, humidity: 45, co2: 1600, lux: 500 } });
     expect(d.signals.balance).toBe(75);
     expect(run({ values: {} }).signals.balance).toBeNull();
+  });
+});
+
+describe("pogoda i wentylator", () => {
+  it("upał + chłodniej na zewnątrz → okno i wentylator", () => {
+    const d = run({ values: { temperature: 26 }, weather: { temperature: 12, humidity: 60 } });
+    expect(d.actuators.window_open).toBe(true);
+    expect(d.actuators.fan_on).toBe(true);
+  });
+
+  it("upał + cieplej na zewnątrz → okno zostaje zamknięte, działa wentylator", () => {
+    const d = run({ values: { temperature: 26 }, weather: { temperature: 31, humidity: 40 } });
+    expect(d.actuators.window_open).toBe(false);
+    expect(d.actuators.fan_on).toBe(true);
+    expect(d.actions.map((a) => a.message)).toContain("Włączam wentylator – na zewnątrz cieplej (31,0 °C), okno nie pomoże");
+  });
+
+  it("zamyka okno otwarte z powodu upału, gdy na zewnątrz zrobiło się cieplej", () => {
+    const d = run({ values: { temperature: 26, co2: 700 }, weather: { temperature: 30, humidity: 40 }, state: { window_open: true } });
+    expect(d.actuators.window_open).toBe(false);
+    expect(d.actions[0].message).toBe("Zamykam okno – na zewnątrz cieplej (30,0 °C) niż w sali");
+  });
+
+  it("wysokie CO₂ otwiera okno mimo upału na zewnątrz (świeże powietrze ważniejsze)", () => {
+    const d = run({ values: { temperature: 26, co2: 1400 }, weather: { temperature: 31, humidity: 40 } });
+    expect(d.actuators.window_open).toBe(true);
+    expect(d.actuators.fan_on).toBe(true);
+  });
+
+  it("bez danych pogodowych zachowuje się jak wcześniej", () => {
+    const d = run({ values: { temperature: 26 }, weather: null });
+    expect(d.actuators.window_open).toBe(true);
+  });
+
+  it("wentylator gaśnie dopiero poniżej progów z histerezą", () => {
+    expect(run({ values: { temperature: 23.8, co2: 600 }, state: { fan_on: true } }).actuators.fan_on).toBe(true);
+    expect(run({ values: { temperature: 23, co2: 900 }, state: { fan_on: true } }).actuators.fan_on).toBe(true);
+    expect(run({ values: { temperature: 23, co2: 600 }, state: { fan_on: true } }).actuators.fan_on).toBe(false);
+  });
+
+  it("nie wieje, gdy w sali jest za zimno", () => {
+    const d = run({ values: { temperature: 18, co2: 1400 }, state: { fan_on: true } });
+    expect(d.actuators.fan_on).toBe(false);
+  });
+
+  it("tryb ręczny nie rusza wentylatora", () => {
+    const d = run({ values: { temperature: 30 }, settings: { auto_mode: false } });
+    expect(d.actuators.fan_on).toBe(false);
   });
 });

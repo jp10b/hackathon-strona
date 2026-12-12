@@ -1,5 +1,5 @@
 "use client";
-import { Check, Copy, Eye, EyeOff, Plus, Send, X } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, Send, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, relativeTime } from "@/lib/client";
 import { METRICS, METRIC_KEYS, type MetricKey } from "@/lib/metrics";
@@ -32,13 +32,13 @@ export function SettingsPanel({
   settings,
   onClose,
   onSettings,
-  onRoomCreated,
+  onUnpair,
 }: {
   room: Room;
   settings: Settings;
   onClose: () => void;
   onSettings: (s: Settings) => void;
-  onRoomCreated: (room: Room) => void;
+  onUnpair: () => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(settings));
   const [saving, setSaving] = useState(false);
@@ -87,7 +87,7 @@ export function SettingsPanel({
       <aside className="relative flex h-full w-full max-w-xl flex-col overflow-y-auto bg-paper shadow-2xl animate-rise">
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-paper/95 px-6 py-4 backdrop-blur">
           <div>
-            <p className="text-sm text-ink-faint">Ustawienia sali</p>
+            <p className="text-sm text-ink-faint">Ustawienia</p>
             <h2 id="settings-title" className="font-serif text-2xl font-semibold">{room.name}</h2>
           </div>
           <button type="button" onClick={onClose} className="rounded-full p-2 hover:bg-paper-deep" aria-label="Zamknij">
@@ -145,7 +145,11 @@ export function SettingsPanel({
 
           <Devices roomId={room.id} />
           <ReportSender roomId={room.id} />
-          <AddRoom onCreated={onRoomCreated} />
+          <section>
+            <h3 className="font-serif text-lg font-semibold">Klasa</h3>
+            <p className="mb-3 text-sm text-ink-soft">Wróć do listy klas, żeby wybrać inną albo połączyć nowe urządzenie.</p>
+            <Button onClick={onUnpair}>Zmień klasę</Button>
+          </section>
         </div>
       </aside>
     </div>
@@ -210,8 +214,8 @@ function Devices({ roomId }: { roomId: string }) {
 
   return (
     <section>
-      <h3 className="font-serif text-lg font-semibold">Urządzenia</h3>
-      <p className="mb-3 text-sm text-ink-soft">Klucz API wpisz w firmware ESP32 (nagłówek <code className="font-mono">x-device-key</code>).</p>
+      <h3 className="font-serif text-lg font-semibold">Klucz urządzenia</h3>
+      <p className="mb-3 text-sm text-ink-soft">Ten klucz podajesz urządzeniu przy łączeniu przez Wi-Fi.</p>
       {error && <p className="rounded-lg bg-high-wash px-3 py-2 text-sm text-high">{error}</p>}
       {!devices && !error && <p className="text-sm text-ink-faint">Wczytuję…</p>}
       <ul className="space-y-3">
@@ -292,55 +296,6 @@ function ReportSender({ roomId }: { roomId: string }) {
         </Button>
       </div>
       {msg && <p className={cx("mt-3 text-sm", msg.ok ? "text-gold-deep" : "text-high")}>{msg.text}</p>}
-    </section>
-  );
-}
-
-export function AddRoom({ onCreated }: { onCreated: (room: Room) => void }) {
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; text: string; key?: string } | null>(null);
-
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setResult(null);
-    try {
-      const r = await api<{ room: Room; api_key: string }>("/api/rooms", { body: { name } });
-      setResult({ ok: true, text: `Utworzono „${r.room.name}”. Klucz urządzenia:`, key: r.api_key });
-      setName("");
-      onCreated(r.room);
-    } catch (err) {
-      setResult({ ok: false, text: (err as Error).message });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section>
-      <h3 className="mb-3 font-serif text-lg font-semibold">Dodaj salę</h3>
-      <form onSubmit={create} className="flex gap-2">
-        <label htmlFor="new-room" className="sr-only">Nazwa sali</label>
-        <input
-          id="new-room"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="np. Sala 204"
-          required
-          maxLength={80}
-          className="min-w-0 flex-1 rounded-full border border-line bg-card px-4 py-2 text-sm"
-        />
-        <Button type="submit" variant="primary" disabled={busy || !name.trim()}>
-          <Plus className="size-4" /> Dodaj
-        </Button>
-      </form>
-      {result && (
-        <div className={cx("mt-3 text-sm", result.ok ? "text-ink" : "text-high")}>
-          {result.text}
-          {result.key && <code className="mt-1 block break-all rounded-lg bg-card px-2 py-1.5 font-mono text-xs">{result.key}</code>}
-        </div>
-      )}
     </section>
   );
 }

@@ -30,6 +30,8 @@ export interface MetricMeta {
   ok: string;
   high: string | null;
   sensor: string;
+  /** Co zrobić, gdy waga jest w danej skrajności (do alertów na Slacku) */
+  advice: { low: string | null; high: string | null };
 }
 
 export const METRICS: Record<MetricKey, MetricMeta> = {
@@ -43,6 +45,7 @@ export const METRICS: Record<MetricKey, MetricMeta> = {
     ok: "Komfort cieplny",
     high: "Za gorąco",
     sensor: "SHT31 / BME280",
+    advice: { low: "Sprawdź okno i ogrzewanie.", high: "Przewietrz salę albo przysłoń okna." },
   },
   humidity: {
     key: "humidity",
@@ -54,6 +57,7 @@ export const METRICS: Record<MetricKey, MetricMeta> = {
     ok: "Komfortowa",
     high: "Za wilgotno",
     sensor: "SHT31 / BME280",
+    advice: { low: "Powietrze jest suche – przyda się nawilżacz lub rośliny.", high: "Przewietrz salę." },
   },
   co2: {
     key: "co2",
@@ -65,6 +69,7 @@ export const METRICS: Record<MetricKey, MetricMeta> = {
     ok: "Świeże powietrze",
     high: "Duszno, spada koncentracja",
     sensor: "SCD40/41",
+    advice: { low: null, high: "Otwórz okno i zrób krótką przerwę na przewietrzenie." },
   },
   noise_db: {
     key: "noise_db",
@@ -76,6 +81,7 @@ export const METRICS: Record<MetricKey, MetricMeta> = {
     ok: "Spokojna praca",
     high: "Za głośno",
     sensor: "INMP441",
+    advice: { low: null, high: "Sprawdź, co się dzieje w sali." },
   },
   lux: {
     key: "lux",
@@ -87,6 +93,7 @@ export const METRICS: Record<MetricKey, MetricMeta> = {
     ok: "Dobre oświetlenie",
     high: "Ostre słońce, odblaski na tablicy",
     sensor: "BH1750 / fotorezystor",
+    advice: { low: "Włącz światło lub odsłoń żaluzje.", high: "Przysłoń żaluzje – światło odbija się od tablicy." },
   },
   motion_level: {
     key: "motion_level",
@@ -98,6 +105,7 @@ export const METRICS: Record<MetricKey, MetricMeta> = {
     ok: "Rytm: praca i przerwa",
     high: "Bieganie, chaos",
     sensor: "PIR + zegar",
+    advice: { low: "Uczniowie długo siedzą bez ruchu – czas na krótką przerwę ruchową.", high: "Sprawdź, co się dzieje w sali." },
   },
   distance_cm: {
     key: "distance_cm",
@@ -109,6 +117,7 @@ export const METRICS: Record<MetricKey, MetricMeta> = {
     ok: "Dobra odległość",
     high: "Odchylenie, brak skupienia",
     sensor: "HC-SR04",
+    advice: { low: "Przypomnij uczniom o wyprostowanej postawie.", high: "Uczniowie odchylają się od ławek – sprawdź, czy są skupieni." },
   },
   occupancy: {
     key: "occupancy",
@@ -120,6 +129,7 @@ export const METRICS: Record<MetricKey, MetricMeta> = {
     ok: "Właściwa liczba osób",
     high: "Tłok",
     sensor: "2 czujniki w drzwiach",
+    advice: { low: "Sala jest pusta – sprawdź, czy czujniki w drzwiach działają.", high: "W sali jest za dużo osób – sprawdź, co się dzieje." },
   },
 };
 
@@ -168,4 +178,9 @@ export function formatValue(key: MetricKey, value: number | null | undefined): s
 /** Komunikat zdarzenia: „<etykieta>: <tekst skrajności> (<wartość> <jedn.>)” */
 export function alertMessage(key: MetricKey, status: "low" | "high", value: number): string {
   return `${METRICS[key].label}: ${statusText(key, status)} (${formatValue(key, value)})`;
+}
+
+/** Podpowiedź dla nauczyciela, co zrobić przy danej skrajności */
+export function adviceText(key: MetricKey, status: "low" | "high"): string | null {
+  return METRICS[key].advice[status];
 }

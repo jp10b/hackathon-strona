@@ -22,7 +22,7 @@
 
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 76px;
+  scroll-padding-top: 96px;
 }
 
 body {
@@ -38,6 +38,65 @@ body {
   background-size: 7px 7px;
   opacity: 0.55;
   mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 55%, transparent 100%);
+}
+
+/* szklana wyspa nagłówka; załamanie krawędzi dokłada komponent LiquidGlass */
+.liquid-glass {
+  background: linear-gradient(to bottom, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.22));
+  backdrop-filter: blur(14px) saturate(1.6);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.95),
+    inset 1px 0 1px rgb(255 255 255 / 0.6),
+    inset -1px -1px 1px rgb(255 255 255 / 0.55),
+    inset 0 -8px 14px -8px rgb(23 24 26 / 0.16),
+    0 0 0 1px rgb(23 24 26 / 0.08),
+    0 1px 2px rgb(23 24 26 / 0.06),
+    0 14px 34px -12px rgb(23 24 26 / 0.22);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .liquid-glass { background: rgb(255 255 255 / 0.94); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-glass { background: #fff; }
+}
+
+/* kropla szkła pod kursorem; pozycję i rozciąganie liczy GlassDroplet */
+.glass-droplet {
+  background: linear-gradient(to bottom, rgb(255 255 255 / 0.16), rgb(23 24 26 / 0.05));
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.95),
+    inset 0 -1px 1px rgb(255 255 255 / 0.7),
+    inset 0 3px 6px -2px rgb(23 24 26 / 0.12),
+    inset 0 -5px 8px -5px rgb(23 24 26 / 0.22),
+    0 0 0 0.5px rgb(23 24 26 / 0.14),
+    0 6px 14px -5px rgb(23 24 26 / 0.28);
+}
+
+/* poblask na krawędzi wyspy, który idzie za kursorem */
+.glass-rim {
+  padding: 1.5px;
+  background: radial-gradient(
+    130px circle at var(--gx, 50%) var(--gy, 50%),
+    var(--color-gold),
+    var(--color-accent-soft) 45%,
+    transparent 100%
+  );
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+[data-glass-active] > .glass-rim { opacity: 0.9; }
+
+/* fala po kliknięciu */
+.glass-ripple {
+  background: radial-gradient(
+    closest-side,
+    transparent 52%,
+    rgb(147 180 251 / 0.5) 70%,
+    rgb(255 255 255 / 0.95) 79%,
+    rgb(229 165 15 / 0.4) 87%,
+    transparent 100%
+  );
 }
 
 .slats {

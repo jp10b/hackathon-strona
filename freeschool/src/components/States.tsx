@@ -4,18 +4,14 @@ import { Card, Skeleton } from "./ui";
 
 export function DashboardSkeleton() {
   return (
-    <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 md:px-8" aria-busy="true" aria-label="Wczytywanie">
-      <Skeleton className="h-14" />
-      <Skeleton className="h-80" />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 8 }, (_, i) => (
-          <Skeleton key={i} className="h-52" />
-        ))}
-      </div>
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Skeleton className="h-96 lg:col-span-2" />
+    <div className="mx-auto max-w-[1400px] space-y-4 p-4 md:p-6" aria-busy="true" aria-label="Wczytywanie">
+      <Skeleton className="h-12" />
+      <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)_340px]">
+        <Skeleton className="h-96" />
+        <Skeleton className="h-96" />
         <Skeleton className="h-96" />
       </div>
+      <Skeleton className="h-80" />
     </div>
   );
 }

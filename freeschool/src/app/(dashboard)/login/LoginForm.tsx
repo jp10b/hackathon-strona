@@ -1,6 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { GlassPanel } from "@/components/GlassScene";
 import { Wordmark } from "@/components/Wordmark";
 import { api } from "@/lib/client";
 import { supabaseAuth } from "@/lib/supabase/browser";
@@ -84,17 +85,17 @@ export function LoginForm({ passwordEnabled }: { passwordEnabled: boolean }) {
   }
 
   return (
-    <div className="w-full max-w-sm rounded-2xl border border-line bg-card/90 p-8 shadow-[0_10px_30px_-18px_rgb(60_45_20/0.35)]">
+    <GlassPanel className="w-full max-w-sm p-8">
       <h1>
         <Wordmark className="h-9" />
       </h1>
-      <p className="mt-4 text-ink-soft">Panel nauczyciela. Zaloguj się kontem szkolnym.</p>
+      <p className="mt-4 text-ink/75">Panel nauczyciela. Zaloguj się kontem szkolnym.</p>
 
       <button
         type="button"
         onClick={google}
         disabled={busy !== null}
-        className="mt-6 flex w-full items-center justify-center gap-3 rounded-full border border-line bg-white px-4 py-2.5 font-medium transition-colors hover:bg-paper disabled:opacity-50"
+        className="mt-6 flex w-full items-center justify-center gap-3 rounded-full border border-white/70 bg-white/75 px-4 py-2.5 font-medium shadow-[0_1px_2px_rgb(23_24_26/0.1)] transition-colors hover:bg-white disabled:opacity-50"
       >
         <GoogleIcon />
         {busy === "google" ? "Łączę z Google…" : "Zaloguj się przez Google"}
@@ -103,7 +104,7 @@ export function LoginForm({ passwordEnabled }: { passwordEnabled: boolean }) {
       {error && <p className="mt-4 text-sm text-high" role="alert">{error}</p>}
 
       {passwordEnabled && (
-        <form onSubmit={submit} className="mt-6 border-t border-line pt-5">
+        <form onSubmit={submit} className="mt-6 border-t border-ink/10 pt-5">
           <label htmlFor="password" className="block text-sm font-medium">
             Hasło awaryjne
           </label>
@@ -115,7 +116,7 @@ export function LoginForm({ passwordEnabled }: { passwordEnabled: boolean }) {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full min-w-0 rounded-xl border border-line bg-paper px-4 py-2.5"
+              className="w-full min-w-0 rounded-xl border border-white/70 bg-white/70 px-4 py-2.5"
             />
             <button
               type="submit"
@@ -127,6 +128,6 @@ export function LoginForm({ passwordEnabled }: { passwordEnabled: boolean }) {
           </div>
         </form>
       )}
-    </div>
+    </GlassPanel>
   );
 }

@@ -34,7 +34,7 @@ export function Card({
 export function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <h2 className="font-serif text-xl font-semibold text-ink">{children}</h2>
+      <h2 className="font-medium text-ink">{children}</h2>
       {aside}
     </div>
   );

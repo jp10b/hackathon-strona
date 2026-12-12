@@ -17,7 +17,13 @@ import type {
 export const BLINDS_STEP = 25;
 
 export type DecideSettings = Omit<Settings, "room_id" | "updated_at">;
-export type DecideState = Pick<RoomState, "window_open" | "heating_on" | "blinds_pct" | "override_until">;
+export type DecideState = Pick<RoomState, "window_open" | "heating_on" | "blinds_pct" | "override_until" | "fan_on">;
+
+/** Pogoda na zewnątrz (Open-Meteo); null = brak danych */
+export interface DecideWeather {
+  temperature: number;
+  humidity: number;
+}
 
 export interface DecideInput {
   values: MetricValues;
@@ -26,6 +32,8 @@ export interface DecideInput {
   now: Date;
   /** Minuty od ostatniego odczytu z ruchem; null, gdy urządzenie nie mierzy ruchu */
   minutesWithoutMotion: number | null;
+  /** Pogoda na zewnątrz – decyduje, czy na upał pomoże okno, czy wentylator */
+  weather?: DecideWeather | null;
 }
 
 export interface Action {
@@ -76,7 +84,10 @@ export function isManual(
   return state.override_until !== null && now.getTime() < new Date(state.override_until).getTime();
 }
 
-export function decide({ values, settings: s, state, now, minutesWithoutMotion }: DecideInput): Decision {
+/** Na zewnątrz musi być co najmniej tyle stopni chłodniej, żeby okno chłodziło salę */
+export const OUTDOOR_COOLER_BY = 1;
+
+export function decide({ values, settings: s, state, now, minutesWithoutMotion, weather }: DecideInput): Decision {
   const status = computeStatuses(values, s);
   const manual = isManual(s, state, now);
 
@@ -93,6 +104,7 @@ export function decide({ values, settings: s, state, now, minutesWithoutMotion }
     window_open: state.window_open,
     heating_on: state.heating_on,
     blinds_pct: state.blinds_pct,
+    fan_on: Boolean(state.fan_on),
   };
   const actions: Action[] = [];
 
@@ -105,9 +117,13 @@ export function decide({ values, settings: s, state, now, minutesWithoutMotion }
   // --- Okno (z histerezą) ---------------------------------------------
   const co2High = co2 !== null && co2 > s.co2_max;
   const tempHigh = temp !== null && temp > s.temperature_max;
+  const outside = weather && isNum(weather.temperature) ? weather.temperature : null;
+  // czy otwarte okno ochłodzi salę? (bez danych pogodowych zakładamy, że tak)
+  const outsideCooler = outside === null || temp === null || outside < temp - OUTDOOR_COOLER_BY;
+  const heatNeedsWindow = tempHigh && outsideCooler;
 
   if (!actuators.window_open) {
-    if (co2High || tempHigh) {
+    if (co2High || heatNeedsWindow) {
       actuators.window_open = true;
       actions.push({
         actuator: "window_open",
@@ -120,12 +136,19 @@ export function decide({ values, settings: s, state, now, minutesWithoutMotion }
     const co2Recovered = co2 === null || co2 < s.co2_max - s.co2_hyst;
     const tempRecovered = temp === null || temp < s.temperature_max - s.temperature_hyst;
     const tooCold = temp !== null && temp < s.temperature_min && !co2High;
+    const warmerOutside = tempHigh && !outsideCooler && !co2High;
 
     if (tooCold) {
       actuators.window_open = false;
       actions.push({
         actuator: "window_open",
         message: `Zamykam okno – za zimno (${formatValue("temperature", temp)})`,
+      });
+    } else if (warmerOutside) {
+      actuators.window_open = false;
+      actions.push({
+        actuator: "window_open",
+        message: `Zamykam okno – na zewnątrz cieplej (${formatValue("temperature", outside)}) niż w sali`,
       });
     } else if (co2Recovered && tempRecovered) {
       actuators.window_open = false;
@@ -158,6 +181,30 @@ export function decide({ values, settings: s, state, now, minutesWithoutMotion }
         actuator: "heating_on",
         message: `Wyłączam ogrzewanie – temperatura w normie (${formatValue("temperature", temp)})`,
       });
+    }
+  }
+
+  // --- Wentylator (pogoda decyduje, czy upał zbije okno, czy wiatrak) ---
+  const tooColdForFan = temp !== null && temp < s.temperature_min;
+  if (!actuators.fan_on && !tooColdForFan && (tempHigh || co2High)) {
+    actuators.fan_on = true;
+    actions.push({
+      actuator: "fan_on",
+      message: tempHigh
+        ? !outsideCooler
+          ? `Włączam wentylator – na zewnątrz cieplej (${formatValue("temperature", outside)}), okno nie pomoże`
+          : `Włączam wentylator – za gorąco (${formatValue("temperature", temp)})`
+        : `Włączam wentylator – wspomagam wietrzenie (CO₂ ${formatValue("co2", co2)})`,
+    });
+  } else if (actuators.fan_on) {
+    const heatGone = temp === null || temp < s.temperature_max - s.temperature_hyst;
+    const co2Gone = co2 === null || co2 < s.co2_max - s.co2_hyst;
+    if (tooColdForFan) {
+      actuators.fan_on = false;
+      actions.push({ actuator: "fan_on", message: `Wyłączam wentylator – za zimno (${formatValue("temperature", temp)})` });
+    } else if (heatGone && co2Gone) {
+      actuators.fan_on = false;
+      actions.push({ actuator: "fan_on", message: "Wyłączam wentylator – powietrze i temperatura w normie" });
     }
   }
 

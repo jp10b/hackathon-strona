@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Action } from "./balance";
 import { must } from "./db";
-import { METRIC_KEYS, alertMessage, isNum } from "./metrics";
+import { METRIC_KEYS, adviceText, alertMessage, isNum, statusText, type MetricKey } from "./metrics";
 import { alertMessage as slackAlert, sendSlack } from "./slack";
 import type { EventKind, MetricStatuses, MetricValues, Settings } from "./types";
 
@@ -67,9 +67,9 @@ export async function processEvents(db: SupabaseClient, input: ProcessEventsInpu
   if (!rows.length) return { inserted: 0, notified: 0 };
 
   const inserted = must(
-    await db.from("events").insert(rows).select("id, kind, message"),
+    await db.from("events").insert(rows).select("id, kind, message, metric"),
     "events (insert)",
-  ) as { id: number; kind: EventKind; message: string }[];
+  ) as { id: number; kind: EventKind; message: string; metric: MetricKey }[];
 
   const alerts = inserted.filter((e) => e.kind === "low" || e.kind === "high");
   if (!settings.slack_alerts || alerts.length === 0) return { inserted: inserted.length, notified: 0 };
@@ -77,9 +77,11 @@ export async function processEvents(db: SupabaseClient, input: ProcessEventsInpu
   const room = must(await db.from("rooms").select("name").eq("id", roomId).single(), "rooms") as {
     name: string;
   };
-  const problems = alerts.map((a) => a.message);
-  if (breakStarted) problems.push("Czas na przerwę!");
-  const { text, blocks } = slackAlert(room.name, problems);
+  const items = alerts.map((a) => {
+    const kind = a.kind as "low" | "high";
+    return { message: a.message, headline: statusText(a.metric, kind), advice: adviceText(a.metric, kind) };
+  });
+  const { text, blocks } = slackAlert(room.name, items, breakStarted ? ["☕ Czas na przerwę!"] : []);
   const res = await sendSlack(text, blocks);
   if (!res.sent) return { inserted: inserted.length, notified: 0 };
 

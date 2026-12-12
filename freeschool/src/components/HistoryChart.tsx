@@ -29,13 +29,20 @@ export function HistoryChart({
   roomId,
   settings,
   lastReadingAt,
+  metric: metricProp,
+  onMetric,
 }: {
   roomId: string;
   settings: Settings | null;
   /** Zmiana = nowy odczyt; odświeżamy wykres (z ograniczeniem częstotliwości) */
   lastReadingAt: string | null;
+  /** Wybrana waga sterowana z zewnątrz (np. kliknięciem w tabeli wag) */
+  metric?: MetricKey;
+  onMetric?: (k: MetricKey) => void;
 }) {
-  const [metric, setMetric] = useState<MetricKey>("co2");
+  const [innerMetric, setInnerMetric] = useState<MetricKey>("co2");
+  const metric = metricProp ?? innerMetric;
+  const setMetric = onMetric ?? setInnerMetric;
   const [hours, setHours] = useState<Range>(1);
   const [rows, setRows] = useState<{ key: string; data: HistoryRow[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -100,7 +107,7 @@ export function HistoryChart({
   const domain: [number, number] = [Math.floor(lo - pad), Math.ceil(hi + pad)];
 
   return (
-    <Card className="p-5 md:p-6">
+    <Card className="min-w-0 p-5">
       <SectionTitle
         aside={
           <Segmented
@@ -111,7 +118,7 @@ export function HistoryChart({
           />
         }
       >
-        Historia
+        Historia: {METRICS[metric].label.toLowerCase()}
       </SectionTitle>
 
       <div className="-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Metryka">
@@ -124,8 +131,8 @@ export function HistoryChart({
             onClick={() => setMetric(k)}
             className={
               k === metric
-                ? "shrink-0 rounded-full bg-gold-soft px-3 py-1.5 text-sm font-medium text-ink ring-1 ring-gold/60"
-                : "shrink-0 rounded-full px-3 py-1.5 text-sm text-ink-soft hover:bg-paper-deep hover:text-ink"
+                ? "shrink-0 rounded-md bg-paper-deep px-2.5 py-1.5 text-sm font-medium text-ink"
+                : "shrink-0 rounded-md px-2.5 py-1.5 text-sm text-ink-soft hover:text-ink"
             }
           >
             {METRICS[k].label}
@@ -133,7 +140,7 @@ export function HistoryChart({
         ))}
       </div>
 
-      <div className="h-72">
+      <div className="h-[300px]">
         {error ? (
           <p className="grid h-full place-items-center text-sm text-high">Nie udało się pobrać historii: {error}</p>
         ) : loading ? (

@@ -1,14 +1,14 @@
 "use client";
-import { Hand, LogOut, Settings2, Zap } from "lucide-react";
+import { ArrowLeft, Hand, LogOut, Settings2, Zap } from "lucide-react";
+import type { ClientWeather } from "@/hooks/useWeather";
 import { clockTime, relativeTime } from "@/lib/client";
-import type { Room } from "@/lib/types";
 import { cx } from "./ui";
+import { WeatherPill } from "./WeatherPill";
 import { Wordmark } from "./Wordmark";
 
 export function Header({
-  rooms,
-  roomId,
-  onRoom,
+  name,
+  onBack,
   lastReadingAt,
   now,
   live,
@@ -17,10 +17,10 @@ export function Header({
   showLogout,
   onSettings,
   onLogout,
+  weather,
 }: {
-  rooms: Room[];
-  roomId: string;
-  onRoom: (id: string) => void;
+  name: string;
+  onBack: () => void;
   lastReadingAt: string | null;
   now: number;
   live: boolean;
@@ -29,67 +29,43 @@ export function Header({
   showLogout: boolean;
   onSettings: () => void;
   onLogout: () => void;
+  weather: ClientWeather | null;
 }) {
   const online = lastReadingAt !== null && now - new Date(lastReadingAt).getTime() < 60_000;
+  const chip = "inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-card px-3 text-sm";
 
   return (
-    <header className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-line pb-5">
-      <div className="leading-tight">
-        <Wordmark className="h-6" />
-        <p className="mt-1.5 text-xs text-ink-faint">złoty środek w klasie</p>
-      </div>
-
-      <label className="sr-only" htmlFor="room-select">Sala</label>
-      <select
-        id="room-select"
-        value={roomId}
-        onChange={(e) => onRoom(e.target.value)}
-        className="rounded-lg border border-line bg-card px-3 py-2 text-[15px] font-medium"
-      >
-        {rooms.map((r) => (
-          <option key={r.id} value={r.id}>
-            {r.name}
-          </option>
-        ))}
-      </select>
-
-      <div className="flex flex-wrap items-center gap-2 text-sm">
+    <header className="sticky top-0 z-20 border-b border-line bg-card/85 backdrop-blur-md">
+      <div className="mx-auto flex min-h-16 max-w-[1400px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 md:px-6">
+        <Wordmark className="hidden h-6 sm:block" />
+        <button type="button" onClick={onBack} className={cx(chip, "font-medium hover:border-ink-faint")}>
+          <ArrowLeft className="size-4" /> Klasy
+        </button>
+        <h1 className="text-lg font-medium tracking-tight">{name}</h1>
         <span
-          className={cx(
-            "inline-flex items-center gap-2 rounded-full border px-3 py-1.5",
-            online ? "border-[#3f8f52]/40 bg-[#e6f0e3] text-[#2f6e3e]" : "border-line bg-card text-ink-soft",
-          )}
+          className="flex items-center gap-2 text-sm text-ink-soft"
           title={live ? "Realtime połączony" : "Realtime niepołączony – odświeżanie co 15 s"}
         >
-          <span className={cx("size-2 rounded-full", online ? "bg-[#3f8f52]" : "bg-ink-faint")} />
-          {online ? "Online" : "Offline"}
-          <span className="text-ink-faint">· ostatni odczyt {relativeTime(lastReadingAt, now)}</span>
+          <span className={cx("size-2 rounded-full", online ? "bg-[#22a55b] shadow-[0_0_0_3px_rgb(34_165_91/0.18)]" : "bg-ink-faint")} />
+          <span className="text-ink">{online ? "online" : "offline"}</span>
+          <span className="hidden text-ink-faint md:inline">· odczyt {relativeTime(lastReadingAt, now)}</span>
         </span>
 
-        <span
-          className={cx(
-            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium",
-            mode === "auto" ? "border-gold/50 bg-gold-wash text-gold-deep" : "border-ink/20 bg-ink text-card",
-          )}
-        >
-          {mode === "auto" ? <Zap className="size-4" /> : <Hand className="size-4" />}
-          {mode === "auto" ? "Automat" : mode === "override" && overrideUntil ? `Ręcznie do ${clockTime(overrideUntil)}` : "Ręcznie"}
-        </span>
-      </div>
-
-      <div className="ml-auto flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onSettings}
-          className="inline-flex items-center gap-2 rounded-lg border border-line bg-card px-3.5 py-2 text-sm font-medium hover:border-ink-faint"
-        >
-          <Settings2 className="size-4" /> Ustawienia
-        </button>
-        {showLogout && (
-          <button type="button" onClick={onLogout} className="rounded-full p-2 text-ink-soft hover:bg-paper-deep hover:text-ink" aria-label="Wyloguj">
-            <LogOut className="size-5" />
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <WeatherPill weather={weather} className="hidden h-9 rounded-lg lg:inline-flex" />
+          <span className={cx(chip, mode !== "auto" && "border-ink bg-ink text-card")}>
+            {mode === "auto" ? <Zap className="size-4 text-gold" /> : <Hand className="size-4" />}
+            {mode === "auto" ? "Automat" : mode === "override" && overrideUntil ? `Ręcznie do ${clockTime(overrideUntil)}` : "Ręcznie"}
+          </span>
+          <button type="button" onClick={onSettings} className={cx(chip, "font-medium hover:border-ink-faint")}>
+            <Settings2 className="size-4" /> <span className="hidden sm:inline">Ustawienia</span>
           </button>
-        )}
+          {showLogout && (
+            <button type="button" onClick={onLogout} className="grid size-9 place-items-center rounded-lg text-ink-soft hover:bg-paper-deep hover:text-ink" aria-label="Wyloguj">
+              <LogOut className="size-4" />
+            </button>
+          )}
+        </div>
       </div>
     </header>
   );

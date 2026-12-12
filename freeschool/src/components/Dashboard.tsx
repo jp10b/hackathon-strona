@@ -1,24 +1,24 @@
 "use client";
 import { AlertTriangle } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNow } from "@/hooks/useNow";
 import { useRoomData, useRooms } from "@/hooks/useRoomData";
-import { balanceIndex, computeStatuses, isManual, ledColor } from "@/lib/balance";
+import { useWeather } from "@/hooks/useWeather";
+import { isManual } from "@/lib/balance";
 import { api } from "@/lib/client";
-import { publicEnv } from "@/lib/env";
-import { METRIC_KEYS, isNum } from "@/lib/metrics";
-import type { Room, Settings } from "@/lib/types";
-import type { Weight } from "./BalanceScale";
+import type { MetricKey } from "@/lib/metrics";
+import { summarize } from "@/lib/summary";
+import type { Settings } from "@/lib/types";
 import { Controls } from "./Controls";
 import { EventLog } from "./EventLog";
 import { Header } from "./Header";
-import { Hero } from "./Hero";
+import { BalanceCard } from "./BalanceCard";
 import { HistoryChart } from "./HistoryChart";
-import { MetricCard } from "./MetricCard";
-import { AddRoom, SettingsPanel } from "./SettingsPanel";
-import { ConfigError, DashboardSkeleton, LoadFailed, SchemaMissing, WaitingForData } from "./States";
-import { Card } from "./ui";
+import { SettingsPanel } from "./SettingsPanel";
+import { DashboardSkeleton, LoadFailed, SchemaMissing, WaitingForData } from "./States";
+import { Button, Card } from "./ui";
+import { WeightsTable } from "./WeightsTable";
 
 interface Health {
   secret_key: boolean;
@@ -26,57 +26,32 @@ interface Health {
   auth: boolean;
 }
 
-export function Dashboard() {
-  const { missing } = publicEnv();
-  if (missing.length) return <ConfigError missing={missing} />;
-  return <DashboardInner />;
-}
-
-function DashboardInner() {
+export function Dashboard({ roomId, onUnpair }: { roomId: string; onUnpair: () => void }) {
+  const [metric, setMetric] = useState<MetricKey>("co2");
   const router = useRouter();
-  const pathname = usePathname();
-  const params = useSearchParams();
-  const { rooms, error: roomsError, reload: reloadRooms } = useRooms();
+  const { rooms, error: roomsError } = useRooms();
   const [health, setHealth] = useState<Health | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const now = useNow(1000);
+  const weather = useWeather();
 
   useEffect(() => {
     api<Health>("/api/health").then(setHealth).catch(() => setHealth(null));
   }, []);
 
-  const requested = params.get("room");
-  const room = rooms?.find((r) => r.id === requested) ?? rooms?.[0] ?? null;
+  const room = rooms?.find((r) => r.id === roomId) ?? null;
   const data = useRoomData(room?.id ?? null);
-
-  const selectRoom = useCallback(
-    (id: string) => router.replace(`${pathname}?room=${id}`, { scroll: false }),
-    [router, pathname],
-  );
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
-  const derived = useMemo(() => {
-    const s = data.settings;
-    const r = data.reading;
-    if (!s) return null;
-    const values = r ?? {};
-    const status = computeStatuses(values, s);
-    const weights = (side: "low" | "high"): Weight[] =>
-      METRIC_KEYS.filter((k) => status[k] === side).map((k) => {
-        const v = (values as Record<string, number | null>)[k];
-        const min = s[`${k}_min`];
-        const max = s[`${k}_max`];
-        const span = Math.max(1e-6, max - min);
-        const dist = isNum(v) ? (side === "low" ? min - v : v - max) : 0;
-        return { key: k, severity: Math.max(0, Math.min(1, dist / span)) };
-      });
-    return { status, low: weights("low"), high: weights("high"), balance: balanceIndex(status), led: ledColor(status) };
-  }, [data.settings, data.reading]);
+  const derived = useMemo(
+    () => (data.settings ? summarize(data.reading, data.settings) : null),
+    [data.settings, data.reading],
+  );
 
   if (roomsError?.kind === "schema") return <SchemaMissing message={roomsError.message} />;
   if (roomsError) return <LoadFailed message={roomsError.message} />;
   if (!rooms) return <DashboardSkeleton />;
-  if (!room) return <NoRooms onCreated={() => void reloadRooms()} />;
+  if (!room) return <DeviceGone onUnpair={onUnpair} />;
   if (data.error?.kind === "schema") return <SchemaMissing message={data.error.message} />;
   if (!data.loaded || !data.settings || !data.state || !derived) return <DashboardSkeleton />;
 
@@ -91,17 +66,11 @@ function DashboardInner() {
     router.refresh();
   }
 
-  function onRoomCreated(r: Room) {
-    void reloadRooms().then(() => selectRoom(r.id));
-    setSettingsOpen(false);
-  }
-
   return (
-    <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 md:px-8 md:py-8">
+    <div className="min-h-screen">
       <Header
-        rooms={rooms}
-        roomId={room.id}
-        onRoom={selectRoom}
+        name={room.name}
+        onBack={onUnpair}
         lastReadingAt={reading?.created_at ?? null}
         now={now}
         live={data.live}
@@ -110,46 +79,33 @@ function DashboardInner() {
         showLogout={Boolean(health?.auth)}
         onSettings={() => setSettingsOpen(true)}
         onLogout={logout}
+        weather={weather}
       />
 
-      {health && !health.secret_key && (
-        <div className="flex items-start gap-3 rounded-xl border border-high/40 bg-high-wash px-4 py-3 text-sm text-high" role="alert">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-          <p>
-            Serwer nie ma <code className="font-mono">SUPABASE_SECRET_KEY</code> – odczyty z ESP32, sterowanie i ustawienia nie
-            zapiszą się. Dodaj klucz secret do <code className="font-mono">.env.local</code> i zrestartuj serwer.
-          </p>
-        </div>
-      )}
-      {data.error && (
-        <p className="rounded-xl bg-high-wash px-4 py-3 text-sm text-high" role="alert">
-          Problem z odświeżeniem danych: {data.error.message}
-        </p>
-      )}
+      <div className="mx-auto grid max-w-[1400px] lg:grid-cols-[minmax(0,1fr)_380px]">
+        <main className="min-w-0 space-y-4 p-4 md:p-6">
+          {health && !health.secret_key && (
+            <div className="flex items-start gap-3 rounded-xl border border-high/40 bg-high-wash px-4 py-3 text-sm text-high" role="alert">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+              <p>
+                Serwer nie ma <code className="font-mono">SUPABASE_SECRET_KEY</code> – odczyty z ESP32, sterowanie i ustawienia nie
+                zapiszą się. Dodaj klucz secret do <code className="font-mono">.env.local</code> i zrestartuj serwer.
+              </p>
+            </div>
+          )}
+          {data.error && (
+            <p className="rounded-xl bg-high-wash px-4 py-3 text-sm text-high" role="alert">
+              Problem z odświeżeniem danych: {data.error.message}
+            </p>
+          )}
+          {!reading && <WaitingForData apiKeyHint="<api_key>" />}
 
-      <Hero balance={derived.balance} status={derived.status} low={derived.low} high={derived.high} />
+          <BalanceCard balance={derived.balance} status={derived.status} low={derived.low} high={derived.high} />
+          <WeightsTable reading={reading} settings={settings} status={derived.status} selected={metric} onSelect={setMetric} />
+          <HistoryChart roomId={room.id} settings={settings} lastReadingAt={reading?.created_at ?? null} metric={metric} onMetric={setMetric} />
+        </main>
 
-      {!reading && <WaitingForData apiKeyHint="<api_key>" />}
-
-      <section aria-label="Wagi" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {METRIC_KEYS.map((k) => (
-          <MetricCard
-            key={k}
-            metric={k}
-            value={reading?.[k]}
-            min={settings[`${k}_min`]}
-            max={settings[`${k}_max`]}
-            status={derived.status[k]}
-          />
-        ))}
-      </section>
-
-      <div className="grid items-start gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <HistoryChart roomId={room.id} settings={settings} lastReadingAt={reading?.created_at ?? null} />
-          <EventLog events={data.events} now={now} />
-        </div>
-        <div className="lg:sticky lg:top-6">
+        <aside className="border-line bg-card lg:min-h-[calc(100vh-4rem)] lg:border-l">
           <Controls
             roomId={room.id}
             state={state}
@@ -159,12 +115,9 @@ function DashboardInner() {
             onState={(s) => data.patch({ state: s })}
             onSettings={(s: Settings) => data.patch({ settings: s })}
           />
-        </div>
+          <EventLog events={data.events} now={now} />
+        </aside>
       </div>
-
-      <footer className="pb-4 pt-2 text-center text-xs text-ink-faint">
-        freeschool · każdy parametr ma dwie skrajności i złoty środek
-      </footer>
 
       {settingsOpen && (
         <SettingsPanel
@@ -173,20 +126,20 @@ function DashboardInner() {
           settings={settings}
           onClose={closeSettings}
           onSettings={(s) => data.patch({ settings: s })}
-          onRoomCreated={onRoomCreated}
+          onUnpair={onUnpair}
         />
       )}
     </div>
   );
 }
 
-function NoRooms({ onCreated }: { onCreated: () => void }) {
+function DeviceGone({ onUnpair }: { onUnpair: () => void }) {
   return (
     <main className="mx-auto grid min-h-screen max-w-xl place-items-center px-4">
       <Card className="w-full p-8">
-        <h1 className="mb-2 font-serif text-3xl font-semibold">Brak sal</h1>
-        <p className="mb-6 text-ink-soft">Dodaj pierwszą salę – razem z nią powstanie urządzenie z kluczem API.</p>
-        <AddRoom onCreated={onCreated} />
+        <h1 className="mb-2 text-2xl font-medium tracking-tight">Nie znajduję tej klasy</h1>
+        <p className="mb-6 text-ink-soft">Klasa wybrana w tej przeglądarce została usunięta.</p>
+        <Button variant="primary" onClick={onUnpair}>Wybierz klasę</Button>
       </Card>
     </main>
   );

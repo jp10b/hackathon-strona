@@ -2,7 +2,7 @@
 import { ArrowDown, ArrowUp, Bell, Settings2 } from "lucide-react";
 import { relativeTime, clockTime } from "@/lib/client";
 import type { EventKind, RoomEvent } from "@/lib/types";
-import { Card, SectionTitle, cx } from "./ui";
+import { SectionTitle, cx } from "./ui";
 
 const KIND: Record<EventKind, { icon: typeof Bell; className: string; label: string }> = {
   low: { icon: ArrowDown, className: "bg-low-soft text-low", label: "Za mało" },
@@ -13,7 +13,7 @@ const KIND: Record<EventKind, { icon: typeof Bell; className: string; label: str
 
 export function EventLog({ events, now }: { events: RoomEvent[]; now: number }) {
   return (
-    <Card className="p-5 md:p-6">
+    <section className="border-b border-line p-5 last:border-b-0">
       <SectionTitle aside={<span className="text-sm text-ink-faint">ostatnie {events.length}</span>}>Dziennik zdarzeń</SectionTitle>
       {events.length === 0 ? (
         <p className="py-6 text-center text-sm text-ink-faint">Cisza i spokój – jeszcze żadnych zdarzeń.</p>
@@ -40,6 +40,6 @@ export function EventLog({ events, now }: { events: RoomEvent[]; now: number }) 
           })}
         </ol>
       )}
-    </Card>
+    </section>
   );
 }
