@@ -25,7 +25,7 @@ import process from "node:process";
 
 const HELP = `Użycie: node scripts/most.mjs (--serial <port> | --udp) --key <klucz> [opcje]
   --url <adres>      serwer (domyślnie http://localhost:3000)
-  --co <s>           co ile sekund wysyłać pomiary (domyślnie 5)
+  --co <s>           co ile sekund pytać serwer / wysyłać pomiary (domyślnie 2)
   --baud <n>         prędkość portu USB (domyślnie 115200)
   --port <n>         port UDP (domyślnie 4210)
   --hub <ip>         adres UNO R4 w trybie UDP (domyślnie 192.168.4.1)
@@ -33,7 +33,7 @@ const HELP = `Użycie: node scripts/most.mjs (--serial <port> | --udp) --key <kl
   Klucz można też podać w zmiennej FREESCHOOL_DEVICE_KEY.`;
 
 function parseArgs(argv) {
-  const a = { url: "http://localhost:3000", co: 5, baud: 115200, port: 4210, hub: "192.168.4.1" };
+  const a = { url: "http://localhost:3000", co: 2, baud: 115200, port: 4210, hub: "192.168.4.1" };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const next = () => argv[++i];

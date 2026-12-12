@@ -3,6 +3,7 @@ import { AlertTriangle, ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNow } from "@/hooks/useNow";
+import { useHardware } from "@/hooks/useHardware";
 import { useStoredFlag } from "@/hooks/useStoredFlag";
 import { useRoomData, useRooms } from "@/hooks/useRoomData";
 import { useWeather } from "@/hooks/useWeather";
@@ -43,6 +44,7 @@ export function Dashboard({ roomId, onUnpair }: { roomId: string; onUnpair: () =
 
   const room = rooms?.find((r) => r.id === roomId) ?? null;
   const data = useRoomData(room?.id ?? null);
+  const hardware = useHardware(room?.id ?? null);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   const derived = useMemo(
@@ -69,7 +71,8 @@ export function Dashboard({ roomId, onUnpair }: { roomId: string; onUnpair: () =
   const overrideActive = settings.auto_mode && manual;
   const mode = !settings.auto_mode ? "manual" : overrideActive ? "override" : "auto";
 
-  const online = reading !== null && now - new Date(reading.created_at).getTime() < 60_000;
+  // online: świeży odczyt albo płytka połączona przez most na komputerze (bez pomiarów)
+  const online = (reading !== null && now - new Date(reading.created_at).getTime() < 60_000) || hardware.online;
 
   /** Jeden zapis naraz; błąd pokazujemy na tablicy. */
   async function run<T>(call: () => Promise<T>, apply: (res: T) => void): Promise<string | null> {
