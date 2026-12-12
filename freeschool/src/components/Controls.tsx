@@ -1,5 +1,5 @@
 "use client";
-import { Blinds, Coffee, Flame, Lightbulb, PersonStanding, RotateCcw, Wind } from "lucide-react";
+import { Blinds, Coffee, Fan, Flame, Lightbulb, PersonStanding, RotateCcw, Wind } from "lucide-react";
 import { useState } from "react";
 import { api, clockTime } from "@/lib/client";
 import { statusText } from "@/lib/metrics";
@@ -33,7 +33,7 @@ export function Controls({
   const [error, setError] = useState<string | null>(null);
   const [blinds, setBlinds] = useState<number | null>(null); // wartość suwaka podczas przeciągania
 
-  async function control(body: Partial<Pick<RoomState, "window_open" | "heating_on" | "blinds_pct">> & { resume_auto?: boolean }) {
+  async function control(body: Partial<Pick<RoomState, "window_open" | "heating_on" | "blinds_pct" | "fan_on">> & { resume_auto?: boolean }) {
     setBusy(true);
     setError(null);
     try {
@@ -99,6 +99,18 @@ export function Controls({
             value={state.heating_on ? "on" : "off"}
             disabled={busy}
             onChange={(v) => control({ heating_on: v === "on" })}
+            options={[
+              { value: "off", label: "Wył." },
+              { value: "on", label: "Wł." },
+            ]}
+          />
+        </Row>
+        <Row icon={<Fan className={cx("size-5", state.fan_on && "animate-spin [animation-duration:1.2s]")} />} label="Wentylator">
+          <Segmented
+            label="Wentylator"
+            value={state.fan_on ? "on" : "off"}
+            disabled={busy}
+            onChange={(v) => control({ fan_on: v === "on" })}
             options={[
               { value: "off", label: "Wył." },
               { value: "on", label: "Wł." },

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNow } from "@/hooks/useNow";
 import { useRoomData, useRooms } from "@/hooks/useRoomData";
+import { useWeather } from "@/hooks/useWeather";
 import { isManual } from "@/lib/balance";
 import { api } from "@/lib/client";
 import { publicEnv } from "@/lib/env";
@@ -38,6 +39,7 @@ function DashboardInner({ roomId }: { roomId: string | null }) {
   const [health, setHealth] = useState<Health | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const now = useNow(1000);
+  const weather = useWeather();
 
   useEffect(() => {
     api<Health>("/api/health").then(setHealth).catch(() => setHealth(null));
@@ -94,6 +96,7 @@ function DashboardInner({ roomId }: { roomId: string | null }) {
         showLogout={Boolean(health?.auth)}
         onSettings={() => setSettingsOpen(true)}
         onLogout={logout}
+        weather={weather}
       />
 
       {health && !health.secret_key && (

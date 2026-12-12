@@ -44,6 +44,8 @@ export interface RoomState {
   heating_on: boolean;
   /** 0 = odsłonięte, 100 = zasłonięte */
   blinds_pct: number;
+  /** Wentylator (migracja 20261212010000_wentylator.sql) */
+  fan_on?: boolean;
   break_signal: boolean;
   posture: Status | null;
   override_until: string | null;
@@ -66,6 +68,7 @@ export interface Reading {
   window_open: boolean | null;
   heating_on: boolean | null;
   blinds_pct: number | null;
+  fan_on?: boolean | null;
 }
 
 export type EventKind = "low" | "high" | "action" | "info";
@@ -106,6 +109,14 @@ export interface Actuators {
   window_open: boolean;
   heating_on: boolean;
   blinds_pct: number;
+  fan_on: boolean;
+}
+
+/** Pogoda na zewnątrz w odpowiedzi dla ESP32 */
+export interface OutdoorWeather {
+  temperature: number;
+  humidity: number;
+  observed_at: string;
 }
 
 export interface Signals {
@@ -123,5 +134,7 @@ export interface IngestResponse {
   ok: true;
   actuators: Actuators;
   signals: Signals;
+  /** null, gdy Open-Meteo nie odpowiada */
+  weather: OutdoorWeather | null;
   next_in_s: number;
 }

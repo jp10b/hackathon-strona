@@ -10,6 +10,7 @@ import { ConfigError, LoadFailed, SchemaMissing } from "@/components/States";
 import { Card, Skeleton, cx } from "@/components/ui";
 import { useNow } from "@/hooks/useNow";
 import { useSchool } from "@/hooks/useSchool";
+import { useWeather } from "@/hooks/useWeather";
 import { relativeTime } from "@/lib/client";
 import { publicEnv } from "@/lib/env";
 import { METRICS, METRIC_KEYS, statusText } from "@/lib/metrics";
@@ -39,6 +40,7 @@ function SchoolInner() {
   const router = useRouter();
   const { rooms, error } = useSchool();
   const now = useNow(5000);
+  const weather = useWeather();
   const [adding, setAdding] = useState(false);
 
   const scene: SceneRoom[] = useMemo(
@@ -114,6 +116,10 @@ function SchoolInner() {
         <div className="flex flex-wrap gap-3">
           <Stat label="Średnia równowaga" value={avg === null ? "–" : `${avg}%`} accent />
           <Stat label="Sale online" value={rooms ? `${live.length}/${scene.length}` : "–"} />
+          <Stat
+            label="Na zewnątrz"
+            value={weather ? `${weather.temperature.toLocaleString("pl-PL", { maximumFractionDigits: 1 })} °C` : "–"}
+          />
           <Stat
             label="Wymaga uwagi"
             value={worst && (worst.summary!.balance ?? 100) < 90 ? worst.name : "nic"}

@@ -116,6 +116,45 @@ Pomysł na demo: uruchom `--scenario stuffy` i obserwuj, jak waga przechyla się
 
 > Sygnał przerwy włącza się po `break_after_min` minutach bez ruchu. Na demo ustaw w panelu np. 1 min.
 
+### Pogoda i wentylator (Open-Meteo)
+
+Backend pobiera pogodę na zewnątrz z [Open-Meteo](https://open-meteo.com) (bez klucza API). Wynik trzyma w pamięci przez 10 minut, więc ESP32 może pytać często. Domyślna lokalizacja to Warszawa; inną ustawisz przez `WEATHER_LAT` / `WEATHER_LON`.
+
+Automat używa pogody tak:
+
+| W sali | Na zewnątrz | Okno | Wentylator |
+| --- | --- | --- | --- |
+| za gorąco | chłodniej o ≥ 1 °C | otwiera | włącza |
+| za gorąco | cieplej | zamyka (albo nie otwiera) | włącza |
+| za dużo CO₂ | dowolnie | otwiera (świeże powietrze ważniejsze) | włącza, żeby przyspieszyć wymianę |
+| za zimno | dowolnie | zamyka | wyłącza |
+
+Wentylator gaśnie dopiero poniżej progów z histerezą (`temperature_max − temperature_hyst` i `co2_max − co2_hyst`). Gdy Open-Meteo nie odpowiada, automat działa jak wcześniej, tylko bez danych z zewnątrz.
+
+**Migracja:** wklej `supabase/migrations/20261212010000_wentylator.sql` w SQL Editorze. Dodaje kolumnę `fan_on`. Bez niej reszta działa, ale stan wentylatora się nie zapisuje, a ręczne sterowanie zwraca 409.
+
+**Endpointy dla ESP32** (wszystkie z nagłówkiem `x-device-key`):
+
+| Metoda i ścieżka | Do czego |
+| --- | --- |
+| `POST /api/ingest` | wysyła odczyt, w odpowiedzi dostaje polecenia (`actuators.fan_on`) i `weather` |
+| `GET /api/commands` | tylko pyta o polecenia, bez wysyłania odczytu (np. moduł z samym przekaźnikiem wentylatora) |
+| `GET /api/weather` | pogoda na zewnątrz i prognoza temperatury na 12 h |
+
+```bash
+curl http://<IP-komputera>:3000/api/commands -H "x-device-key: <klucz>"
+# {"ok":true,"actuators":{"window_open":false,"heating_on":false,"blinds_pct":0,"fan_on":true},
+#  "signals":{...},"weather":{"temperature":0.2,"humidity":81,"observed_at":"..."},"next_in_s":5}
+```
+
+Na ESP32 wentylator steruje się jednym pinem przekaźnika:
+
+```cpp
+digitalWrite(PIN_FAN, doc["actuators"]["fan_on"] ? HIGH : LOW);
+```
+
+W odczycie możesz też wysłać faktyczny stan wentylatora (`"fan_on": true`). Panel ma przełącznik „Wentylator”, a temperaturę na zewnątrz pokazuje w nagłówku. W makiecie 3D wiatrak pod sufitem kręci się, gdy jest włączony.
+
 ### Widok szkoły (3D)
 
 Strona główna `/` pokazuje makietę 3D wszystkich sal (three.js + react-three-fiber). Każda sala reaguje na dane na żywo:
@@ -149,11 +188,11 @@ x-device-key: 3f9a…(64 znaki hex)
 
 { "temperature": 23.4, "humidity": 45, "co2": 870, "noise_db": 58, "lux": 420,
   "motion_level": 35, "distance_cm": 42, "occupancy": 22,
-  "window_open": false, "heating_on": true, "blinds_pct": 0 }
+  "window_open": false, "heating_on": true, "blinds_pct": 0, "fan_on": false }
 ```
 
 - Wszystkie pola są **opcjonalne**. Wysyłaj tylko te, które mierzysz, bo brak pola oznacza „brak danych”, a nie zero.
-- `window_open`, `heating_on` i `blinds_pct` to stan raportowany przez urządzenie (zapisywany do historii).
+- `window_open`, `heating_on`, `blinds_pct` i `fan_on` to stan raportowany przez urządzenie (zapisywany do historii).
 - `motion_level` to 0–100: odsetek czasu z ruchem od ostatniego odczytu (PIR). Jeśli go nie wysyłasz, sygnał przerwy się nie włączy.
 
 ### Odpowiedź `200`
@@ -161,7 +200,7 @@ x-device-key: 3f9a…(64 znaki hex)
 ```json
 {
   "ok": true,
-  "actuators": { "window_open": true, "heating_on": false, "blinds_pct": 50 },
+  "actuators": { "window_open": true, "heating_on": false, "blinds_pct": 50, "fan_on": true },
   "signals": {
     "break": false,
     "posture": "low",
@@ -171,16 +210,18 @@ x-device-key: 3f9a…(64 znaki hex)
     "status": { "temperature": "ok", "humidity": "ok", "co2": "high", "noise_db": "ok",
                 "lux": "ok", "motion_level": "ok", "distance_cm": "low", "occupancy": "ok" }
   },
+  "weather": { "temperature": 0.2, "humidity": 81, "observed_at": "2026-12-12T12:00:00.000Z" },
   "next_in_s": 10
 }
 ```
 
-- **`actuators`** to docelowy stan, który ESP32 ma ustawić: przekaźnik okna (siłownik), przekaźnik ogrzewania, serwo żaluzji (0 = odsłonięte, 100 = zasłonięte). Komendy wracają w odpowiedzi na ten sam request, bez MQTT. Ręczne sterowanie z panelu dotrze więc przy następnym odczycie.
+- **`actuators`** to docelowy stan, który ESP32 ma ustawić: przekaźnik okna (siłownik), przekaźnik ogrzewania, serwo żaluzji (0 = odsłonięte, 100 = zasłonięte) i przekaźnik wentylatora (`fan_on`). Komendy wracają w odpowiedzi na ten sam request, bez MQTT. Ręczne sterowanie z panelu dotrze więc przy następnym odczycie.
 - **`signals.led`** przyjmuje wartości `green`, `yellow` (1 metryka poza normą) lub `red` (2 i więcej). Pasuje np. do diody RGB albo WS2812.
 - **`signals.break`**: zabrzęcz buzzerem lub mrugnij diodą, bo czas na przerwę.
 - **`signals.posture`** przyjmuje `low` (garbienie się), `ok`, `high` albo `null`.
 - **`signals.balance`** to indeks równowagi 0–100 (`null`, gdy brak danych). Można go pokazać np. na pierścieniu LED.
 - **`signals.status`** podaje status każdej wagi: `low`, `ok`, `high` albo `null`.
+- **`weather`** to pogoda na zewnątrz z Open-Meteo (`null`, gdy serwis nie odpowiada). Można ją np. pokazać na wyświetlaczu.
 - **`next_in_s`**: po tylu sekundach wyślij kolejny odczyt.
 
 Błędy: `401` (brak lub zły `x-device-key`), `400` (niepoprawne body, opis w polu `error`), `503` (serwer bez konfiguracji).
@@ -203,12 +244,15 @@ const char* WIFI_PASS = "…";
 const char* API_URL   = "https://twoja-domena.vercel.app/api/ingest";
 const char* API_KEY   = "…64 znaki hex…";
 
-bool windowOpen = false, heatingOn = false;
+const int PIN_FAN = 26;               // przekaźnik wentylatora
+
+bool windowOpen = false, heatingOn = false, fanOn = false;
 int blindsPct = 0;
 uint32_t nextInMs = 10000;
 
 void setup() {
   Serial.begin(115200);
+  pinMode(PIN_FAN, OUTPUT);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   while (WiFi.status() != WL_CONNECTED) delay(300);
 }
@@ -222,6 +266,7 @@ void loop() {
   req["window_open"] = windowOpen;    // stan raportowany
   req["heating_on"]  = heatingOn;
   req["blinds_pct"]  = blindsPct;
+  req["fan_on"]      = fanOn;
   String body;
   serializeJson(req, body);
 
@@ -239,6 +284,9 @@ void loop() {
       windowOpen = res["actuators"]["window_open"];
       heatingOn  = res["actuators"]["heating_on"];
       blindsPct  = res["actuators"]["blinds_pct"];
+      fanOn      = res["actuators"]["fan_on"];
+      digitalWrite(PIN_FAN, fanOn ? HIGH : LOW);     // przekaźnik wentylatora
+      float outside = res["weather"]["temperature"] | NAN;
       const char* led = res["signals"]["led"];       // "green" | "yellow" | "red"
       bool takeBreak  = res["signals"]["break"];
       nextInMs = (res["next_in_s"] | 10) * 1000;

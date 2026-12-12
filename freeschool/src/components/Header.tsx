@@ -2,7 +2,9 @@
 import { ArrowLeft, Hand, LogOut, Scale, Settings2, Zap } from "lucide-react";
 import Link from "next/link";
 import { clockTime, relativeTime } from "@/lib/client";
+import type { ClientWeather } from "@/hooks/useWeather";
 import type { Room } from "@/lib/types";
+import { WeatherPill } from "./WeatherPill";
 import { cx } from "./ui";
 
 export function Header({
@@ -17,6 +19,7 @@ export function Header({
   showLogout,
   onSettings,
   onLogout,
+  weather,
 }: {
   rooms: Room[];
   roomId: string;
@@ -29,6 +32,7 @@ export function Header({
   showLogout: boolean;
   onSettings: () => void;
   onLogout: () => void;
+  weather: ClientWeather | null;
 }) {
   const online = lastReadingAt !== null && now - new Date(lastReadingAt).getTime() < 60_000;
 
@@ -81,6 +85,7 @@ export function Header({
           {mode === "auto" ? <Zap className="size-4" /> : <Hand className="size-4" />}
           {mode === "auto" ? "Automat" : mode === "override" && overrideUntil ? `Ręcznie do ${clockTime(overrideUntil)}` : "Ręcznie"}
         </span>
+        <WeatherPill weather={weather} />
       </div>
 
       <div className="ml-auto flex items-center gap-2">

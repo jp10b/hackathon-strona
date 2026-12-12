@@ -99,6 +99,7 @@ function createRoom(key, scenario, label) {
     window_open: false,
     heating_on: false,
     blinds_pct: 0,
+    fan_on: false,
   };
 
   let tick = 0;
@@ -110,12 +111,13 @@ function createRoom(key, scenario, label) {
     // Temperatura: ogrzewanie grzeje, otwarte okno wychładza w stronę temperatury zewnętrznej, ludzie grzeją
     let dT = people * 0.002 + gauss() * 0.03;
     if (room.heating_on) dT += 0.18;
+    if (room.fan_on) dT -= 0.05; // wentylator miesza powietrze i lekko chłodzi
     if (room.window_open) dT += (sc.outside - room.temperature) * 0.02;
     else dT += (sc.temp - room.temperature) * 0.01;
     room.temperature = clamp(room.temperature + dT, -10, 45);
 
     // CO₂: rośnie przy zamkniętym oknie (proporcjonalnie do liczby osób), spada przy otwartym
-    if (room.window_open) room.co2 = approach(room.co2, 430, 0.12);
+    if (room.window_open) room.co2 = approach(room.co2, 430, room.fan_on ? 0.2 : 0.12); // wentylator przyspiesza wymianę
     else room.co2 += people * (sc.co2Rate ?? 1) * 0.9;
     room.co2 = clamp(room.co2 + gauss() * 8, 400, 5000);
 
@@ -152,7 +154,8 @@ function createRoom(key, scenario, label) {
       window_open: room.window_open,
       heating_on: room.heating_on,
       blinds_pct: room.blinds_pct,
-  };
+      fan_on: room.fan_on,
+    };
   }
 
   return { key, scenario, label, room, step, payload, sent: 0, failures: 0 };
@@ -191,12 +194,14 @@ function logLine(sim, sent, res) {
     `okno ${a.window_open ? bold("OTWARTE") : "zamknięte"}`,
     `grzanie ${a.heating_on ? bold("WŁ") : "wył"}`,
     `żaluzje ${a.blinds_pct}%`,
+    `wentylator ${a.fan_on ? bold("WŁ") : "wył"}`,
     `LED ${LED[sig.led] ?? sig.led}`,
     `równowaga ${sig.balance ?? "–"}%`,
   ];
   if (sig.break) parts.push(c(35, "PRZERWA!"));
   if (sig.posture && sig.posture !== "ok") parts.push(c(36, `postawa: ${sig.posture}`));
   if (sig.manual) parts.push(c(35, "tryb ręczny"));
+  if (res.weather) parts.push(dim(`na zewnątrz ${res.weather.temperature}°C`));
   console.log(`          ${SIMS.length > 1 ? " ".repeat(11) : ""}${bold("←")} ${parts.join(dim("  ·  "))}`);
 }
 
@@ -247,7 +252,7 @@ async function tickRoom(sim) {
     const res = await send(sim.key, body);
     sim.failures = 0;
     sim.sent++;
-    const prev = { window_open: room.window_open, heating_on: room.heating_on, blinds_pct: room.blinds_pct };
+    const prev = { window_open: room.window_open, heating_on: room.heating_on, blinds_pct: room.blinds_pct, fan_on: room.fan_on };
     // Pętla sprzężenia zwrotnego: stosujemy komendy z odpowiedzi
     Object.assign(room, res.actuators);
     logLine(sim, body, res);

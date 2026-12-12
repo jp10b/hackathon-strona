@@ -10,6 +10,7 @@ const Body = z.object({
   window_open: z.boolean().optional(),
   heating_on: z.boolean().optional(),
   blinds_pct: z.number().int().min(0).max(100).optional(),
+  fan_on: z.boolean().optional(),
   resume_auto: z.boolean().optional(),
 });
 
@@ -45,6 +46,10 @@ export const POST = handle(async (request: NextRequest) => {
       .then((r) => must(r, "room_state") as RoomState),
   ]);
 
+  if (manual.fan_on !== undefined && !("fan_on" in current)) {
+    return jsonError(409, "Baza nie zna jeszcze wentylatora – wklej migrację supabase/migrations/20261212010000_wentylator.sql w SQL Editorze");
+  }
+
   const patch: Partial<RoomState> = { ...manual };
   const windowOpen = manual.window_open ?? current.window_open;
   const heatingOn = manual.heating_on ?? current.heating_on;
@@ -67,6 +72,8 @@ export const POST = handle(async (request: NextRequest) => {
     msgs.push(patch.window_open ? "okno otwarte" : "okno zamknięte");
   if (patch.heating_on !== undefined && patch.heating_on !== current.heating_on)
     msgs.push(patch.heating_on ? "ogrzewanie włączone" : "ogrzewanie wyłączone");
+  if (patch.fan_on !== undefined && patch.fan_on !== Boolean(current.fan_on))
+    msgs.push(patch.fan_on ? "wentylator włączony" : "wentylator wyłączony");
   if (patch.blinds_pct !== undefined && patch.blinds_pct !== current.blinds_pct)
     msgs.push(`żaluzje ${patch.blinds_pct}%`);
   if (msgs.length) await logAction(db, room_id, `Ręcznie: ${msgs.join(", ")}`);

@@ -292,6 +292,7 @@ function RoomModel({
         <Blackboard />
         <WindowModel open={Boolean(room.state?.window_open)} blinds={room.state?.blinds_pct ?? 0} />
         <Radiator on={Boolean(room.state?.heating_on)} />
+        <CeilingFan on={Boolean(room.state?.fan_on)} />
         <SunPatch lux={room.reading?.lux ?? null} />
         <Desks />
         <Students room={room} />
@@ -454,6 +455,35 @@ function Radiator({ on }: { on: boolean }) {
         </mesh>
       ))}
       <pointLight ref={light} position={[0, 0.3, 0.5]} color="#ff8a4c" intensity={0} distance={3} />
+    </group>
+  );
+}
+
+function CeilingFan({ on }: { on: boolean }) {
+  const rotor = useRef<THREE.Group>(null);
+  const speed = useRef(0);
+  useFrame((_, dt) => {
+    speed.current = damp(speed.current, on ? 14 : 0, 1.5, dt);
+    if (rotor.current) rotor.current.rotation.y += speed.current * dt;
+  });
+  return (
+    <group position={[0.4, FLOOR_Y + WALL_H - 0.05, 0.3]}>
+      <mesh position={[0, -0.15, 0]}>
+        <cylinderGeometry args={[0.015, 0.015, 0.3]} />
+        <meshStandardMaterial color="#5a5246" />
+      </mesh>
+      <group ref={rotor} position={[0, -0.32, 0]}>
+        <mesh castShadow>
+          <cylinderGeometry args={[0.09, 0.09, 0.07, 16]} />
+          <meshStandardMaterial color={on ? "#c99a3a" : "#8c8373"} metalness={0.5} roughness={0.35} />
+        </mesh>
+        {[0, 1, 2].map((i) => (
+          <mesh key={i} rotation={[0, (i * Math.PI * 2) / 3, 0]} position={[0, 0, 0]} castShadow>
+            <boxGeometry args={[0.85, 0.015, 0.14]} />
+            <meshStandardMaterial color="#efe6d2" roughness={0.6} />
+          </mesh>
+        ))}
+      </group>
     </group>
   );
 }

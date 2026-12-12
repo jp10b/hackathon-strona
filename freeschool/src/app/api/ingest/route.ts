@@ -3,10 +3,12 @@ import { z } from "zod";
 import { handle, jsonError, readJson, zodMessage } from "@/lib/api";
 import { decide } from "@/lib/balance";
 import { must } from "@/lib/db";
+import { deviceFromRequest, outdoor } from "@/lib/device";
 import { processEvents } from "@/lib/events";
 import { isNum } from "@/lib/metrics";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import type { IngestResponse, RoomState, Settings } from "@/lib/types";
+import { getWeather } from "@/lib/weather";
 
 /** Co ile sekund ESP32 ma wysłać kolejny odczyt */
 const NEXT_IN_S = 10;
@@ -25,54 +27,54 @@ const Body = z.object({
   window_open: z.boolean().nullish(),
   heating_on: z.boolean().nullish(),
   blinds_pct: z.number().int().min(0).max(100).nullish(),
+  fan_on: z.boolean().nullish(),
 });
 
-const KEY_RE = /^[0-9a-f]{64}$/;
-
 export const POST = handle(async (request: NextRequest) => {
-  const key = request.headers.get("x-device-key")?.trim().toLowerCase();
-  if (!key || !KEY_RE.test(key)) return jsonError(401, "Brak lub niepoprawny nagłówek x-device-key");
-
+  if (!request.headers.get("x-device-key")) return jsonError(401, "Brak lub niepoprawny nagłówek x-device-key");
   const parsed = Body.safeParse(await readJson(request));
   if (!parsed.success) return jsonError(400, zodMessage(parsed.error));
   const values = parsed.data;
 
   const db = supabaseAdmin();
-  const { data: device, error: deviceError } = await db
-    .from("devices")
-    .select("id, room_id")
-    .eq("api_key", key)
-    .maybeSingle();
-  if (deviceError) throw new Error(`devices: ${deviceError.message}`);
-  if (!device) return jsonError(401, "Nieznany klucz urządzenia");
+  const device = await deviceFromRequest(request);
+  if (!device) return jsonError(401, "Brak lub nieznany klucz urządzenia (x-device-key)");
 
   const roomId: string = device.room_id;
   const now = new Date();
 
-  const [settings, state] = await Promise.all([
+  const [settings, state, weather] = await Promise.all([
     db.from("settings").select("*").eq("room_id", roomId).single().then((r) => must(r, "settings") as Settings),
     db.from("room_state").select("*").eq("room_id", roomId).single().then((r) => must(r, "room_state") as RoomState),
+    getWeather(),
   ]);
+  // kolumna fan_on istnieje dopiero po migracji 20261212010000_wentylator.sql
+  const hasFan = "fan_on" in state;
+  const reading = { ...values };
+  if (!hasFan) delete reading.fan_on;
 
   // Odczyt + minuty bez ruchu (równolegle)
   const [, minutesWithoutMotion] = await Promise.all([
     db
       .from("readings")
-      .insert({ room_id: roomId, device_id: device.id, created_at: now.toISOString(), ...values })
+      .insert({ room_id: roomId, device_id: device.id, created_at: now.toISOString(), ...reading })
       .then(({ error }) => {
         if (error) throw new Error(`readings: ${error.message}`);
       }),
     minutesSinceMotion(roomId, values.motion_level, settings.motion_level_min, now),
   ]);
 
-  const decision = decide({ values, settings, state, now, minutesWithoutMotion });
-  const { actuators, signals, actions } = decision;
+  const decision = decide({ values, settings, state, now, minutesWithoutMotion, weather });
+  const { actuators, signals } = decision;
+  // bez kolumny fan_on stan wentylatora się nie zapisze – nie zaśmiecaj dziennika powtórkami
+  const actions = hasFan ? decision.actions : decision.actions.filter((a) => a.actuator !== "fan_on");
 
   // Zapisujemy tylko to, co się zmieniło – żeby nie nadpisać równoległego sterowania ręcznego
   const patch: Partial<RoomState> = {};
   if (actuators.window_open !== state.window_open) patch.window_open = actuators.window_open;
   if (actuators.heating_on !== state.heating_on) patch.heating_on = actuators.heating_on;
   if (actuators.blinds_pct !== state.blinds_pct) patch.blinds_pct = actuators.blinds_pct;
+  if (hasFan && actuators.fan_on !== Boolean(state.fan_on)) patch.fan_on = actuators.fan_on;
   if (signals.break !== state.break_signal) patch.break_signal = signals.break;
   if (signals.posture !== state.posture) patch.posture = signals.posture;
 
@@ -112,7 +114,7 @@ export const POST = handle(async (request: NextRequest) => {
     }
   });
 
-  const body: IngestResponse = { ok: true, actuators, signals, next_in_s: NEXT_IN_S };
+  const body: IngestResponse = { ok: true, actuators, signals, weather: outdoor(weather), next_in_s: NEXT_IN_S };
   return NextResponse.json(body);
 });
 
