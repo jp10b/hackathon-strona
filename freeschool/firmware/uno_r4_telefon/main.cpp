@@ -80,7 +80,7 @@ void odswiezNaglowek() {
   tft.setTextSize(1);
   tft.setTextColor(polaczony ? TFT_GREEN : kontakt ? TFT_YELLOW : TFT_LIGHTGREY, TFT_NAVY);
   tft.setCursor(200, 4);
-  if (polaczony) snprintf(s, sizeof(s), "telefon polaczony ");
+  if (polaczony) snprintf(s, sizeof(s), "siec OK           ");
   else if (kontakt) snprintf(s, sizeof(s), "telefon: brak %3lus", (millis() - kontakt) / 1000);
   else snprintf(s, sizeof(s), "czekam na telefon ");
   tft.print(s);
