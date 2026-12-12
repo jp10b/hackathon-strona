@@ -134,7 +134,10 @@ p{margin:0 0 14px;opacity:.8;font-size:14px}label{display:flex;justify-content:s
 align-items:center;background:#fff;color:#111;border-radius:12px;padding:10px 14px;margin:8px 0;font-size:17px}
 input,select{font-size:17px;width:110px;padding:6px;border:1px solid #ccc;border-radius:8px;text-align:right}
 button{width:100%;margin-top:12px;padding:14px;font-size:18px;font-weight:600;border:0;border-radius:12px;
-background:#e5a50f;color:#111}#ok{text-align:center;margin-top:10px;font-size:14px;min-height:18px}</style></head>
+background:#e5a50f;color:#111}#ok{text-align:center;margin-top:10px;font-size:14px;min-height:18px}
+#cz{background:#fff;margin-top:18px}#czi{font-size:14px;opacity:.9;margin-top:8px;line-height:1.4}
+.mier{display:flex;gap:8px;margin-top:8px}.mier div{flex:1;background:#0e3375;border-radius:10px;padding:8px;text-align:center}
+.mier b{display:block;font-size:24px}</style></head>
 <body><main><h1>Rownowaga Klasy</h1><p id="info">Zmiany od razu trafiaja na ekran UNO. Stan odswiezany co 10 s.</p>
 <form id="f">
 <label>Temperatura [&deg;C]<input name="t" type="number" step="0.1" min="-20" max="50" inputmode="decimal"></label>
@@ -144,7 +147,10 @@ background:#e5a50f;color:#111}#ok{text-align:center;margin-top:10px;font-size:14
 <label>Okno<select name="o"><option value="0">zamkniete</option><option value="1">otwarte</option></select></label>
 <label>Grzanie<select name="gr"><option value="0">wylaczone</option><option value="1">wlaczone</option></select></label>
 <label>Wentylator<select name="w"><option value="0">wylaczony</option><option value="1">wlaczony</option></select></label>
-<button>Wyslij do UNO</button><div id="ok"></div></form></main>
+<button>Wyslij do UNO</button><div id="ok"></div></form>
+<button id="cz" type="button">Mikrofon i ruch telefonu: WLACZ</button>
+<div class="mier"><div>Gwar<b id="mg">-</b></div><div>Ruch<b id="mr">-</b></div></div>
+<div id="czi">Telefon mierzy glosnosc (mikrofon) i ruch (zyroskop) i co sekunde wysyla je do UNO jako Gwar i Ruch.</div></main>
 <script>
 const f=document.getElementById('f'),ok=document.getElementById('ok');let edytuje=false;
 f.addEventListener('input',()=>edytuje=true);
@@ -156,6 +162,31 @@ try{const r=await fetch('/ustaw?'+q,{cache:'no-store'});edytuje=false;pokaz(awai
 ok.textContent='wyslano '+new Date().toLocaleTimeString();}catch(e){ok.textContent='nie udalo sie wyslac';}});
 f.querySelectorAll('select').forEach(s=>s.addEventListener('change',()=>f.requestSubmit()));
 stan();setInterval(stan,10000);
+const cz=document.getElementById('cz'),czi=document.getElementById('czi'),mg=document.getElementById('mg'),mr=document.getElementById('mr');
+let wlaczone=false,an=null,buf=null,ac=null,strumien=null,glos=0,ruch=0,chwila=0,n=0,wysyla=false,petla=null;
+function naRuch(e){const r=e.rotationRate||{},a=e.acceleration||{};
+const obrot=Math.abs(r.alpha||0)+Math.abs(r.beta||0)+Math.abs(r.gamma||0);
+const przysp=Math.hypot(a.x||0,a.y||0,a.z||0);
+chwila=Math.max(chwila,Math.min(100,Math.max(obrot/3,przysp*12)));}
+function krok(){if(an){an.getFloatTimeDomainData(buf);let s=0;for(let i=0;i<buf.length;i++)s+=buf[i]*buf[i];
+const db=20*Math.log10(Math.sqrt(s/buf.length)+1e-9);glos=glos*0.7+Math.min(100,Math.max(0,(db+60)*2))*0.3;}
+ruch=Math.max(chwila,ruch*0.9);chwila=0;mg.textContent=an?Math.round(glos)+'%':'-';mr.textContent=Math.round(ruch)+'%';
+if(++n%5==0&&!wysyla){wysyla=true;const g=Math.round(glos),r=Math.round(ruch);
+if(an)f.elements.g.value=g;f.elements.r.value=r;
+fetch('/ustaw?'+(an?'g='+g+'&':'')+'r='+r+'&c=1',{cache:'no-store'}).then(()=>ok.textContent='czujniki wyslane '+new Date().toLocaleTimeString())
+.catch(()=>ok.textContent='brak polaczenia z UNO').finally(()=>wysyla=false);}}
+function wylacz(){wlaczone=false;clearInterval(petla);window.removeEventListener('devicemotion',naRuch);
+if(strumien)strumien.getTracks().forEach(t=>t.stop());if(ac)ac.close();an=null;cz.textContent='Mikrofon i ruch telefonu: WLACZ';}
+cz.onclick=async()=>{if(wlaczone)return wylacz();
+if(!window.isSecureContext){czi.innerHTML='Chrome pozwala na mikrofon i czujniki tylko przez https. Na pokaz: w Chrome wpisz <b>chrome://flags</b>, wyszukaj <b>Insecure origins treated as secure</b>, wpisz <b>http://192.168.4.1</b>, ustaw Enabled i kliknij Relaunch. Potem wroc tutaj.';return;}
+let info='';
+try{strumien=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+ac=new AudioContext();an=ac.createAnalyser();an.fftSize=1024;ac.createMediaStreamSource(strumien).connect(an);buf=new Float32Array(an.fftSize);
+}catch(e){info+='Mikrofon niedostepny ('+e.name+'). ';}
+if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission){try{await DeviceMotionEvent.requestPermission();}catch(e){}}
+window.addEventListener('devicemotion',naRuch);
+wlaczone=true;cz.textContent='Mikrofon i ruch telefonu: WYLACZ';petla=setInterval(krok,200);
+czi.textContent=info+'Mow albo klaszcz: rosnie Gwar. Ruszaj telefonem: rosnie Ruch. Wysylka co 1 s.';};
 </script></body></html>)HTML";
 
 void stanJson(char *buf, size_t n) {
@@ -194,7 +225,7 @@ void ustaw(const char *zapytanie) {
   if (sala.okno) sala.grzanie = 0;               // nigdy nie grzejemy przy otwartym oknie
   zmiana = millis();
   zmian++;
-  Serial.print("Zmiana z telefonu: "); Serial.println(zapytanie);
+  if (!parametr(zapytanie, "c", v, sizeof(v))) { Serial.print("Zmiana z telefonu: "); Serial.println(zapytanie); }
   odswiezEkran();
 }
 
