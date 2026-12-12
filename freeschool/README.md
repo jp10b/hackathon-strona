@@ -162,15 +162,22 @@ W odczycie możesz też wysłać faktyczny stan wentylatora (`"fan_on": true`). 
 
 ### Widok szkoły (3D)
 
-Strona główna `/` pokazuje makietę 3D wszystkich sal (three.js + react-three-fiber). Każda sala reaguje na dane na żywo:
+Po zalogowaniu (`/dashboard`) ekran „Wybierz klasę” pokazuje model 3D szkoły na tle rzutu (`SchoolModel` → `src/components/school/SchoolScene.tsx`, three.js + react-three-fiber). Każda klasa to makieta sali, która reaguje na dane na żywo:
 
 - cokół sali ma kolor stanu: złoty to równowaga, niebieski przechył w stronę „za mało”, czerwony w stronę „za dużo”. Przy indeksie poniżej 60% cokół pulsuje;
-- okno otwiera się, kaloryfer świeci przy włączonym ogrzewaniu, a żaluzje opadają według `blinds_pct`;
+- okno otwiera się, kaloryfer świeci przy włączonym ogrzewaniu, wiatrak kręci się przy `fan_on`, a żaluzje zewnętrzne opadają według `blinds_pct`;
 - przy ostrym świetle na podłodze pojawia się plama słońca, przy dusznym powietrzu w sali unosi się mgiełka, a przy hałasie rozchodzą się czerwone fale;
-- uczniów w ławkach jest tylu, ile wynika z `occupancy`. Pochylają się przy złej postawie i podskakują przy chaosie;
-- nad każdą salą wisi złota waga, która przechyla się w stronę skrajności.
+- uczniów w ławkach jest tylu, ile wynika z `occupancy`. Przy złej postawie garbią się nad ławką albo odchylają, przy chaosie kręcą się i rozglądają.
 
-Kliknięcie sali przybliża kamerę i otwiera jej dashboard (`/sala/<id>`). Pod makietą są karty sal, które działają też na telefonie i z czytnikiem ekranu.
+Kliknięcie sali (albo jej etykiety) przybliża kamerę i otwiera panel tej klasy. Obok modelu jest lista klas, która działa też na telefonie i z czytnikiem ekranu. W wąskim panelu sale układają się w 2 kolumny, w szerokim w 3.
+
+**Model sali** (`public/models/classroom.glb`, ok. 840 KB, kompresja meshopt) jest generowany w Blenderze skryptem `blender/classroom.py`: parkiet w jodełkę, boazeria, tablica z rysunkami kredą, okno w stalowych ramach z żaluzją zewnętrzną, regał z książkami, biurko nauczyciela, ławki, krzesła i rośliny. Strona steruje tylko nazwanymi węzłami: `Sash_L`/`Sash_R`, `Blind_0…8`, `Radiator`, `Fan_Rotor` i wzorem ucznia `Student` → `Student_Torso` → `Student_Head` (materiały `Shirt` i `Hair` dostają kolory w kodzie). Po zmianie skryptu uruchom go w Blenderze 5.x (konsola Pythona):
+
+```python
+exec(open("/ścieżka/do/freeschool/blender/classroom.py").read())
+```
+
+Skrypt czyści scenę, buduje salę i nadpisuje plik `.glb`. Wymiary i pozycje ławek muszą się zgadzać ze stałymi w `SchoolScene.tsx` (`DESK_X`, `DESK_Z`, `CHAIR_DX`, `SEAT_DZ`).
 
 ## 5. Deploy na Vercel
 
@@ -343,7 +350,9 @@ src/proxy.ts                          ochrona panelu (Google lub hasło) (Next 1
 src/app/api/*/route.ts                API
 src/app/(dashboard)/dashboard/page.tsx  widok szkoły (makieta 3D)
 src/app/(dashboard)/sala/[id], login/  dashboard sali i logowanie
-src/components/school/                SchoolScene (three.js), SchoolView
+src/components/SchoolModel.tsx        model szkoły na ekranie wyboru klasy
+src/components/school/SchoolScene.tsx  scena three.js (sale z Blendera, etykiety, kamera)
+blender/classroom.py                  generator modelu sali → public/models/classroom.glb
 src/components/                       BalanceScale (waga SVG), MetricCard, HistoryChart, Controls, EventLog, SettingsPanel…
 src/hooks/useRoomData.ts              Realtime + polling 15 s
 src/lib/metrics.ts                    metadane wag (jedno źródło prawdy)

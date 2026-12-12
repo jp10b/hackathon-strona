@@ -1,56 +1,50 @@
 "use client";
+import dynamic from "next/dynamic";
 import type { RoomSummary } from "@/lib/summary";
-import { cx } from "./ui";
+import type { Reading, RoomState, Settings } from "@/lib/types";
 
 export interface ModelRoom {
   id: string;
   name: string;
   online: boolean;
   summary: RoomSummary | null;
+  /** opcjonalnie: stan i ostatni odczyt – wtedy okna, kaloryfer, wiatrak i uczniowie żyją danymi */
+  state?: RoomState | null;
+  reading?: Reading | null;
+  settings?: Settings | null;
 }
 
+// three.js tylko w przeglądarce; model sali: public/models/classroom.glb (blender/classroom.py)
+const SchoolScene = dynamic(() => import("./school/SchoolScene"), {
+  ssr: false,
+  loading: () => (
+    <div className="grid h-full place-items-center font-mono text-xs uppercase tracking-[0.08em] text-white/80">Ładowanie modelu szkoły…</div>
+  ),
+});
+
 /**
- * MIEJSCE NA MODEL 3D SZKOŁY.
- * Podmień zawartość tego komponentu na scenę 3D – kontrakt zostaje ten sam:
- * dostajesz listę klas ze stanem na żywo i wołasz `onEnter(id)` po kliknięciu klasy.
- * Rodzic daje wysokość i tło (`.blueprint`); wypełnij cały kontener.
- * Do czasu modelu rysujemy tu prosty rzut klas, żeby wybór działał.
+ * Model 3D szkoły: każda klasa to makieta sali z Blendera.
+ * Rodzic daje wysokość i tło (`.blueprint`); scena wypełnia cały kontener.
+ * Kliknięcie sali (albo jej etykiety) przybliża kamerę i woła `onEnter(id)`.
  */
 export function SchoolModel({ rooms, onEnter }: { rooms: ModelRoom[]; onEnter: (id: string) => void }) {
   return (
-    <div className="flex h-full flex-col p-5 font-mono text-xs uppercase tracking-[0.08em] text-white">
-      <div className="flex items-center justify-between opacity-80">
-        <span>Rzut szkoły</span>
-        <span>miejsce na model 3D</span>
-      </div>
-      <div className="my-auto grid grid-cols-2 gap-3 py-6 sm:grid-cols-3">
-        {rooms.map((r) => {
-          const b = r.summary?.balance ?? null;
-          const off = (r.summary?.low.length ?? 0) + (r.summary?.high.length ?? 0);
-          return (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => onEnter(r.id)}
-              className={cx(
-                "group relative flex aspect-[4/3] flex-col justify-between border border-white/80 bg-white/[0.04] p-3 text-left transition-colors hover:bg-white/15",
-                !r.online && "border-dashed border-white/50",
-              )}
-            >
-              <span className="truncate normal-case tracking-normal text-[13px]">{r.name}</span>
-              <span className="flex items-end justify-between">
-                <span className="text-2xl leading-none tracking-tight">{b === null ? "–" : `${b}%`}</span>
-                <span className={off ? "text-[#ffb896]" : "opacity-70"}>{!r.online ? "offline" : off ? `${off} poza normą` : "w normie"}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <div className="flex items-center gap-3 opacity-70">
-        <span className="h-px flex-1 bg-white/60" />
-        <span>{rooms.length} klas · kliknij, aby wejść</span>
-        <span className="h-px flex-1 bg-white/60" />
+    <div className="relative h-full min-h-[420px]">
+      <SchoolScene rooms={rooms} onEnter={onEnter} />
+      <div className="pointer-events-none absolute inset-x-5 top-4 flex items-center gap-3 font-mono text-xs uppercase tracking-[0.08em] text-white/70">
+        <span className="h-px flex-1 bg-white/50" />
+        <span>
+          {rooms.length} {classesWord(rooms.length)} · kliknij, aby wejść
+        </span>
+        <span className="h-px flex-1 bg-white/50" />
       </div>
     </div>
   );
+}
+
+function classesWord(n: number) {
+  if (n === 1) return "klasa";
+  const d = n % 10;
+  const t = n % 100;
+  return d >= 2 && d <= 4 && (t < 12 || t > 14) ? "klasy" : "klas";
 }

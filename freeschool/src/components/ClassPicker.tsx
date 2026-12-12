@@ -28,6 +28,9 @@ export function ClassPicker({ onEnter, onConnect }: { onEnter: (id: string) => v
         lastAt: r.reading?.created_at ?? null,
         online: r.reading !== null && now - new Date(r.reading.created_at).getTime() < 60_000,
         summary: r.settings ? summarize(r.reading, r.settings) : null,
+        state: r.state,
+        reading: r.reading,
+        settings: r.settings,
       })),
     [rooms, now],
   );
