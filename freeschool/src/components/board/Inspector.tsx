@@ -17,6 +17,8 @@ import { DRIVERS, OUT_IDS, OUT_LABEL, isOut, isSensor, metricOf, type NodeId, ty
 
 export interface InspectorProps {
   roomId: string;
+  /** Nazwa urządzenia (domyślnie Arduino Nano) */
+  deviceName?: string;
   reading: Reading | null;
   settings: Settings;
   state: RoomState;
@@ -338,10 +340,10 @@ function AutoPanel({ settings, state, mode, events, now, actions, onSelect, onSe
   );
 }
 
-function DevicePanel({ reading, summary, online, live, now, onSelect, onSettings }: InspectorProps) {
+function DevicePanel({ reading, summary, online, live, now, onSelect, onSettings, deviceName }: InspectorProps) {
   return (
     <>
-      <Head icon={Cpu} kind="Urządzenie" title="Arduino Nano" onClose={() => onSelect(null)} />
+      <Head icon={Cpu} kind="Urządzenie" title={deviceName ?? "Arduino Nano"} onClose={() => onSelect(null)} />
       <Section>
         <Row label={online ? "Online" : "Offline"}>
           <span className={cx("size-3 rounded-full", online ? "bg-[#22a55b] shadow-[0_0_0_4px_rgb(34_165_91/0.18)]" : "bg-ink-faint")} />

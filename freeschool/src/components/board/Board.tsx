@@ -52,6 +52,8 @@ export interface BoardProps {
   selected: NodeId | null;
   onSelect: (id: NodeId | null) => void;
   className?: string;
+  /** Nazwa urządzenia na tablicy (domyślnie Arduino Nano) */
+  deviceName?: string;
 }
 
 /**
@@ -236,12 +238,12 @@ export function Board(p: BoardProps) {
             );
           })}
 
-          <Shell {...node("device")} label="Urządzenie Arduino Nano">
+          <Shell {...node("device")} label={`Urządzenie ${p.deviceName ?? "Arduino Nano"}`}>
             <div className="flex h-full flex-col justify-between p-4">
               <div className="flex items-center gap-3">
                 <IconTile icon={Cpu} />
                 <div>
-                  <p className="font-medium leading-tight">Arduino Nano</p>
+                  <p className="font-medium leading-tight">{p.deviceName ?? "Arduino Nano"}</p>
                   <p className="flex items-center gap-1.5 text-[13px] text-ink-soft">
                     <span className={cx("size-2 rounded-full", online ? "bg-[#22a55b]" : "bg-ink-faint")} />
                     {online ? "online" : "offline"}
