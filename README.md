@@ -6,6 +6,13 @@
 
 **Stack:** Next.js + TypeScript, Supabase (Postgres, Realtime), three.js, SwiftUI (iOS + widget), Arduino / PlatformIO.
 
+## Zespół
+
+- [@jp10b](https://github.com/jp10b)
+- [@Point58](https://github.com/Point58)
+- [@BartoszSadowski12](https://github.com/BartoszSadowski12)
+- [@Jakub-Sie](https://github.com/Jakub-Sie)
+
 ## Co jest w repo
 
 | Katalog | Zawartość |
