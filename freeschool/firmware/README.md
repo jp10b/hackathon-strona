@@ -1,28 +1,48 @@
-# Kod płytek: polecenia z serwera
+# Pliki dla Jakuba: wykonawca ESP8266 + ekran UNO R4
 
-Kod płytek jest w repo sprzętowym [Jakub-Sie/Hackathon-12.12.2026-hardware](https://github.com/Jakub-Sie/Hackathon-12.12.2026-hardware).
-Na gałęzi `main` są obsługa serwera w ekranie UNO R4 i poprawki komunikacji stacja → most → ekran
-(Wi-Fi bez usypiania, suma kontrolna na przewodzie, timeout 15 s).
+Baza: gałąź `poprawki-komunikacji` (commit `8144d36`) repo
+[Jakub-Sie/Hackathon-12.12.2026-hardware](https://github.com/Jakub-Sie/Hackathon-12.12.2026-hardware).
 
-| Płytka | Gałąź | Wgranie |
+| Plik | Wstawić jako | Co zmienione |
 |---|---|---|
-| UNO R4 + TFT (ekran) | `main` | `pio run -e uno_r4_ekran -t upload` |
-| stacja Nano 33 BLE | `main` | `pio run -e nano33ble_stacja -t upload` |
-| most ESP8266 | `main` | `pio run -e esp8266_most -t upload` |
-| opaska Nano 33 BLE | `main` | `pio run -e nano33ble -t upload` |
-| wykonawca ESP8266 | `jakub` | `pio run -e esp8266 -t upload` |
+| `wykonawca/main.cpp` | `src/wykonawca/main.cpp` | kod z gałęzi `jakub` + Wi-Fi jak w moście: bez usypiania radia, ponowne łączenie po 15 s, sprawdzanie wysyłki UDP, log stanu co 5 s |
+| `uno_r4_ekran/main.cpp` | `src/ekran/main.cpp` | ekran z `poprawki-komunikacji` + odpowiedź na pytanie „E” wykonawcy |
 
-Stacja i most muszą mieć wgraną tę samą wersję: przewód działa teraz na 9600 bodów z sumą kontrolną.
+**Ekran trzeba podmienić.** Bez tego UNO nie odpowiada wykonawcy, a ten po 10 s wszystko wyłącza.
 
-## Protokół z serwerem
+## platformio.ini (gałąź poprawki-komunikacji nie ma wykonawcy): dopisać
 
-| Kierunek | Wiadomość | Uwagi |
+```ini
+[env:esp8266_wykonawca]
+; WYKONAWCA: nagrzewnica (D1) + silnik okna (D2, D3) na przekaźnikach
+platform = espressif8266
+board = nodemcuv2
+build_src_filter = +<wykonawca/>
+lib_deps =
+```
+
+Wgranie: `pio run -e esp8266_wykonawca -t upload` oraz `pio run -e uno_r4_ekran -t upload`.
+Stacja, most i opaska: bez zmian (z `poprawki-komunikacji`).
+
+## Jak to gada
+
+| Kto | Wysyła | Odpowiedź |
 |---|---|---|
-| UNO → USB | `S,…` / `O,…` | każda linia ze stacji (UDP z mostu, już bez sumy kontrolnej) |
-| USB → UNO | `K,<grzanie>,<okno>,<wentylator>,<przerwa>` | co 2 s z `scripts/most.mjs --serial` |
-| UDP → UNO | `K,…` | to samo z `scripts/most.mjs --udp` (laptop w sieci `RownowagaKlasy`) |
-| wykonawca → UNO (UDP 4210) | `E` | pytanie co sekundę |
-| UNO → wykonawca | `K,…` | polecenie serwera; gdy serwer milczy > 15 s, decyzja lokalna |
+| wykonawca → UNO (UDP 4210, co 1 s) | `E` | `K,<grzanie>,<okno>,<wentylator>,<przerwa>` |
+| serwer → UNO (opcjonalnie, USB albo UDP) | `K,…` | — |
 
-Decyzja lokalna: okno tak, jak zdecydowała stacja; nagrzewnica poniżej 19 °C (wyłączona powyżej 20,5 °C,
-nigdy przy otwartym oknie). Zielona kropka w nagłówku ekranu oznacza, że przychodzą polecenia z serwera.
+UNO bez serwera decyduje samo:
+- okno: tak, jak zdecydowała stacja (pole `okno` w linii `S`);
+- nagrzewnica: włącza się poniżej 19 °C, wyłącza powyżej 20,5 °C, nigdy przy otwartym oknie.
+
+Gdy działa serwer (`npm run most` w repo web), przez 15 s od ostatniego `K` liczy się polecenie serwera.
+
+## Diagnostyka
+
+- **Monitor portu wykonawcy (115200):** co 5 s `[Wi-Fi OK | pytania N, odpowiedzi N | AUTO, UNO odpowiada]`.
+  Jeśli `odpowiedzi 0`, na UNO jest stary ekran.
+- **Linia `[diag]` ekranu:** `wykonawca_pytania=N` rośnie co sekundę, gdy wykonawca jest w sieci.
+- **Tryb ręczny wykonawcy:** litery w monitorze portu (`?` pomoc); `a` wraca do AUTO.
+
+Ekran skompilowany w PlatformIO. Wykonawcy nie dało się skompilować na Macu z Apple Silicon (brak toolchaina ESP8266):
+pierwsze `pio run` u Jakuba to sprawdzi.
