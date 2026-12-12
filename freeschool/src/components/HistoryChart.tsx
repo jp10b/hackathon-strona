@@ -83,6 +83,14 @@ export function HistoryChart({
   const loading = rows?.key !== requestKey;
   const data = (rows?.data ?? []).map((r) => ({ t: new Date(r.bucket).getTime(), v: r[metric] }));
   const hasData = data.some((d) => isNum(d.v));
+  // przy krótkiej historii (kilka minut) pokazujemy sekundy, żeby etykiety osi się nie powtarzały
+  const span = data.length > 1 ? data[data.length - 1].t - data[0].t : 0;
+  const tickLabel = (t: number) =>
+    new Date(t).toLocaleTimeString("pl-PL", {
+      hour: "2-digit",
+      minute: "2-digit",
+      ...(span < 15 * 60_000 ? { second: "2-digit" } : {}),
+    });
 
   // domena Y obejmuje dane i złoty pas, ale nie wychodzi poza sensowną skalę
   const values = data.map((d) => d.v).filter(isNum);
@@ -155,7 +163,7 @@ export function HistoryChart({
                 type="number"
                 scale="time"
                 domain={["dataMin", "dataMax"]}
-                tickFormatter={(t: number) => clockTime(new Date(t).toISOString())}
+                tickFormatter={tickLabel}
                 stroke="#8c8373"
                 fontSize={12}
                 tickLine={false}

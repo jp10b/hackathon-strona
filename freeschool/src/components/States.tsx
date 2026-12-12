@@ -25,7 +25,7 @@ function Screen({ icon, title, children }: { icon: ReactNode; title: string; chi
     <main className="mx-auto grid min-h-screen max-w-2xl place-items-center px-4 py-10">
       <Card className="w-full p-8 md:p-10">
         <div className="mb-4 grid size-12 place-items-center rounded-full bg-gold-soft text-gold-deep">{icon}</div>
-        <h1 className="font-serif text-3xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="font-serif text-3xl font-semibold">{title}</h1>
         <div className="mt-4 space-y-3 text-ink-soft [&_code]:rounded [&_code]:bg-paper-deep [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-sm [&_code]:text-ink">
           {children}
         </div>

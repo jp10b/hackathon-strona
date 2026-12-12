@@ -161,7 +161,8 @@ export function formatNumber(key: MetricKey, value: number | null | undefined): 
 /** „23,4 °C”, „870 ppm”, „–” */
 export function formatValue(key: MetricKey, value: number | null | undefined): string {
   if (!isNum(value)) return "–";
-  return `${formatNumber(key, value)} ${METRICS[key].unit}`;
+  const unit = METRICS[key].unit;
+  return unit === "%" ? `${formatNumber(key, value)}%` : `${formatNumber(key, value)} ${unit}`;
 }
 
 /** Komunikat zdarzenia: „<etykieta>: <tekst skrajności> (<wartość> <jedn.>)” */

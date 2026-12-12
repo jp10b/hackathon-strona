@@ -38,7 +38,7 @@ export function Header({
           <Scale className="size-5" strokeWidth={1.8} />
         </span>
         <div className="leading-tight">
-          <p className="font-serif text-2xl font-semibold tracking-tight">Równowaga</p>
+          <p className="font-serif text-2xl font-semibold">Równowaga</p>
           <p className="text-xs text-ink-faint">złoty środek w klasie</p>
         </div>
       </div>

@@ -70,7 +70,7 @@ export function MetricCard({ metric, value, min, max, status }: Props) {
           <span>{meta.low ? meta.low.split(",")[0] : formatNumber(metric, a)}</span>
           {hasRange && (
             <span className="font-mono tabular text-gold-deep">
-              {formatNumber(metric, min)}–{formatNumber(metric, max)}
+              {meta.low ? `${formatNumber(metric, min)}–${formatNumber(metric, max)}` : `≤ ${formatNumber(metric, max)}`}
             </span>
           )}
           <span>{meta.high ? meta.high.split(",")[0] : formatNumber(metric, b)}</span>

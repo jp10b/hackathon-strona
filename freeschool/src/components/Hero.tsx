@@ -40,7 +40,7 @@ export function Hero({
             <span className="text-[clamp(5rem,13vw,9.5rem)]">{balance ?? "–"}</span>
             {balance !== null && <span className="text-[clamp(2rem,5vw,3.5rem)] text-gold">%</span>}
           </p>
-          <h1 className={cx("mt-4 font-serif text-3xl font-semibold tracking-tight md:text-4xl", v.tone)}>{v.title}</h1>
+          <h1 className={cx("mt-4 font-serif text-3xl font-semibold md:text-4xl", v.tone)}>{v.title}</h1>
           <p className="mt-2 text-base text-ink-soft">
             {known === 0
               ? "Żadna waga jeszcze nie ma odczytu."

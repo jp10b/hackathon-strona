@@ -35,7 +35,7 @@ export function LoginForm() {
       <span className="grid size-12 place-items-center rounded-full bg-ink text-gold-soft">
         <Scale className="size-6" strokeWidth={1.8} />
       </span>
-      <h1 className="mt-5 font-serif text-3xl font-semibold tracking-tight">Równowaga</h1>
+      <h1 className="mt-5 font-serif text-3xl font-semibold">Równowaga</h1>
       <p className="mt-1 text-ink-soft">Panel nauczyciela. Podaj hasło, aby wejść.</p>
 
       <label htmlFor="password" className="mt-6 block text-sm font-medium">

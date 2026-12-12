@@ -57,7 +57,8 @@ body {
 }
 
 .font-serif {
-  font-variation-settings: "opsz" 96;
+  font-optical-sizing: auto;
+  letter-spacing: -0.005em;
 }
 
 .tabular {

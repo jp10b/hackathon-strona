@@ -64,7 +64,7 @@ export function BalanceScale({ low, high, empty }: Props) {
       </defs>
 
       {/* cień pod podstawą */}
-      <ellipse cx={PX} cy={H - 18} rx={120} ry={8} fill="#1e1a15" opacity={0.08} />
+      <ellipse cx={PX} cy={H - 23} rx={92} ry={5} fill="#1e1a15" opacity={0.1} />
 
       {/* słup i podstawa */}
       <rect x={PX - 5} y={PY} width={10} height={H - PY - 44} rx={3} fill="url(#rw-beam)" />
