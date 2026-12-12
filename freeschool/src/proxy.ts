@@ -16,6 +16,9 @@ const PUBLIC_PATHS = [
   "/api/pomiary",
   "/api/wykonawca",
   "/api/zewnatrz",
+  // podgląd na żywo z UNO R4 w sieci RownowagaKlasy (bez bazy, bez internetu)
+  "/na-zywo",
+  "/api/uno",
 ];
 
 /** Adres z ?next=, ale tylko w obrębie tej aplikacji; w innym razie panel. */
