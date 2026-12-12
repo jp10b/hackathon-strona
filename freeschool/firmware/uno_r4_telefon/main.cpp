@@ -9,6 +9,7 @@
 // ===================================================================
 #include <Arduino.h>
 #include <WiFiS3.h>
+#include <EEPROM.h>
 #include <Adafruit_GFX.h>
 #include <MCUFRIEND_kbv.h>
 #include "config.h"
@@ -16,6 +17,12 @@
 MCUFRIEND_kbv tft;
 WiFiServer serwer(80);
 WiFiUDP udp;
+
+// Sieć z internetem zapisana z telefonu (EEPROM). Brak albo nie łączy się → własna sieć WIFI_SSID.
+struct Siec { uint8_t znak; char ssid[33]; char haslo[64]; } siec;
+const uint8_t ZNAK_SIECI = 0x5A;
+bool trybKlient = false;   // true = UNO w cudzej sieci (z internetem), false = własna sieć
+char adres[16] = "192.168.4.1";
 
 // ----------------------------- DANE --------------------------------
 struct Sala {
@@ -121,8 +128,10 @@ void odswiezEkran() {
   snprintf(s, sizeof(s), "Wentylator: %-9s", sala.wentylator ? "WLACZONY" : "wylaczony");
   tekst(0, 204, s, sala.wentylator ? TFT_CYAN : TFT_WHITE);
 
-  snprintf(s, sizeof(s), "Wi-Fi %s  haslo %s  ->  http://192.168.4.1   ", WIFI_SSID, WIFI_PASS);
-  tekst(0, 228, s, TFT_LIGHTGREY, 1);
+  char st[60];
+  if (trybKlient) snprintf(st, sizeof(st), "Wi-Fi %s  ->  http://%s          ", siec.ssid, adres);
+  else snprintf(st, sizeof(st), "Wi-Fi %s  haslo %s  ->  http://%s   ", WIFI_SSID, WIFI_PASS, adres);
+  tekst(0, 228, st, TFT_LIGHTGREY, 1);
 }
 
 // ----------------------------- STRONA ------------------------------
@@ -150,7 +159,11 @@ background:#e5a50f;color:#111}#ok{text-align:center;margin-top:10px;font-size:14
 <button>Wyslij do UNO</button><div id="ok"></div></form>
 <button id="cz" type="button">Mikrofon i ruch telefonu: WLACZ</button>
 <div class="mier"><div>Gwar<b id="mg">-</b></div><div>Ruch<b id="mr">-</b></div></div>
-<div id="czi">Telefon mierzy glosnosc (mikrofon) i ruch (zyroskop) i co sekunde wysyla je do UNO jako Gwar i Ruch.</div></main>
+<div id="czi">Telefon mierzy glosnosc (mikrofon) i ruch (zyroskop) i co sekunde wysyla je do UNO jako Gwar i Ruch.</div>
+<h1 style="margin-top:26px">Siec z internetem</h1><p>UNO polaczy sie z ta siecia (np. hotspot telefonu). Wtedy komputer w tej samej sieci ma internet i dane z UNO. Nowy adres strony pokaze ekran UNO.</p>
+<form id="sf"><label>Nazwa sieci<input name="s" style="width:170px;text-align:left"></label>
+<label>Haslo<input name="p" type="password" style="width:170px;text-align:left"></label>
+<button>Polacz UNO z ta siecia</button><button type="button" id="wl" style="background:#fff">Wroc do sieci UNO (RownowagaKlasy)</button></form></main>
 <script>
 const f=document.getElementById('f'),ok=document.getElementById('ok');let edytuje=false;
 f.addEventListener('input',()=>edytuje=true);
@@ -163,6 +176,10 @@ try{const r=await fetch('/ustaw?'+q,{cache:'no-store'});edytuje=false;pokaz(awai
 ok.textContent='wyslano '+new Date().toLocaleTimeString();}catch(e){ok.textContent='nie udalo sie wyslac';}});
 f.querySelectorAll('select').forEach(s=>s.addEventListener('change',()=>f.requestSubmit()));
 stan();setInterval(stan,10000);
+const sf=document.getElementById('sf');
+function siec(q){fetch('/siec?'+q).catch(()=>{});ok.textContent='UNO sie restartuje. Polacz telefon z ta sama siecia i otworz adres z ekranu UNO.';}
+sf.onsubmit=e=>{e.preventDefault();if(!sf.elements.s.value)return;siec(new URLSearchParams(new FormData(sf)).toString());};
+document.getElementById('wl').onclick=()=>siec('s=');
 const cz=document.getElementById('cz'),czi=document.getElementById('czi'),mg=document.getElementById('mg'),mr=document.getElementById('mr');
 let wlaczone=false,an=null,buf=null,ac=null,strumien=null,glos=0,ruch=0,chwila=0,n=0,wysyla=false,petla=null;
 function naRuch(e){const r=e.rotationRate||{},a=e.acceleration||{};
@@ -219,6 +236,7 @@ bool parametr(const char *zapytanie, const char *nazwa, char *out, size_t n) {
   return false;
 }
 
+char kolejkaR[64] = "";          // ręczne zmiany (linie R) od ostatniego GET /linie
 unsigned long recznie = 0;       // millis() ręcznej zmiany z telefonu – wtedy chwilę ignorujemy K z serwera
 unsigned long serwerAt = 0;      // millis() ostatniej linii K z serwera (most USB na komputerze)
 
@@ -237,11 +255,42 @@ void ustaw(const char *zapytanie) {
     recznie = millis();                          // most wyśle to do panelu jako sterowanie ręczne
     Serial.print("R,"); Serial.print(sala.okno); Serial.print(',');
     Serial.print(sala.grzanie); Serial.print(','); Serial.println(sala.wentylator);
+    char r[16];
+    snprintf(r, sizeof(r), "R,%d,%d,%d\n", sala.okno, sala.grzanie, sala.wentylator);
+    if (strlen(kolejkaR) + strlen(r) < sizeof(kolejkaR)) strcat(kolejkaR, r);
   }
   zmiana = millis();
   zmian++;
   if (!parametr(zapytanie, "c", v, sizeof(v))) { Serial.print("Zmiana z telefonu: "); Serial.println(zapytanie); }
   odswiezEkran();
+}
+
+// %XX i + z adresu strony (nazwa sieci i hasło mogą mieć spacje i znaki specjalne)
+void dekoduj(char *s) {
+  char *w = s;
+  for (char *r = s; *r; r++) {
+    if (*r == '+') *w++ = ' ';
+    else if (*r == '%' && isxdigit(r[1]) && isxdigit(r[2])) { char h[3] = {r[1], r[2], 0}; *w++ = (char)strtol(h, nullptr, 16); r += 2; }
+    else *w++ = *r;
+  }
+  *w = 0;
+}
+
+// Polecenie z panelu (USB albo sieć): grzanie, okno, wentylator
+void polecenie(int g, int o, int w) {
+  serwerAt = millis();
+  if (millis() - recznie < 8000) return;        // świeża zmiana z telefonu jeszcze nie dotarła do serwera
+  g = g ? 1 : 0; o = o ? 1 : 0; w = w ? 1 : 0;
+  if (g != sala.grzanie || o != sala.okno || w != sala.wentylator) {
+    sala.grzanie = g; sala.okno = o; sala.wentylator = w;
+    Serial.println("Zmiana z panelu");
+    odswiezEkran();
+  }
+}
+
+// Linie dla mostu przez sieć (GET /linie): aktualny stan sali
+void linieT(char *out, size_t n) {
+  snprintf(out, n, "T,%d,%d,%d,%d", (int)lround(sala.temp * 10), sala.wilg, sala.gwar, sala.ruch);
 }
 
 void wyslij(WiFiClient &c, const char *typ, const char *tresc) {
@@ -256,7 +305,7 @@ void wyslij(WiFiClient &c, const char *typ, const char *tresc) {
 void obsluzTelefon() {
   WiFiClient c = serwer.available();
   if (!c) return;
-  char linia[200];
+  char linia[340];
   int len = 0;
   unsigned long start = millis();
   bool pierwsza = true, pusta = true;
@@ -288,6 +337,29 @@ void obsluzTelefon() {
   } else if (strncmp(linia, "GET /stan", 9) == 0) {
     stanJson(json, sizeof(json));
     wyslij(c, "application/json", json);
+  } else if (strncmp(linia, "GET /linie", 10) == 0) {
+    char t[100], tl[32];
+    linieT(tl, sizeof(tl));
+    snprintf(t, sizeof(t), "%s%s\n", kolejkaR, tl);
+    kolejkaR[0] = 0;
+    wyslij(c, "text/plain", t);
+  } else if (strncmp(linia, "GET /k?", 7) == 0) {
+    char g[4] = "0", o[4] = "0", w[4] = "0";
+    parametr(linia + 7, "g", g, sizeof(g)); parametr(linia + 7, "o", o, sizeof(o)); parametr(linia + 7, "w", w, sizeof(w));
+    polecenie(atoi(g), atoi(o), atoi(w));
+    wyslij(c, "text/plain", "OK\n");
+  } else if (strncmp(linia, "GET /siec?", 10) == 0) {
+    Siec nowa = {ZNAK_SIECI, "", ""};
+    char *sp = strchr(linia + 10, ' ');
+    if (sp) *sp = 0;
+    char tmp[200];
+    if (parametr(linia + 10, "s", tmp, sizeof(tmp))) { dekoduj(tmp); strncpy(nowa.ssid, tmp, sizeof(nowa.ssid) - 1); }
+    if (parametr(linia + 10, "p", tmp, sizeof(tmp))) { dekoduj(tmp); strncpy(nowa.haslo, tmp, sizeof(nowa.haslo) - 1); }
+    if (!nowa.ssid[0]) nowa.znak = 0;            // pusta nazwa = wróć do własnej sieci
+    EEPROM.put(0, nowa);
+    wyslij(c, "text/plain", "OK, restart\n");
+    delay(50); c.stop(); delay(300);
+    NVIC_SystemReset();
   } else if (strncmp(linia, "GET / ", 6) == 0 || strncmp(linia, "GET /?", 6) == 0) {
     wyslij(c, "text/html; charset=utf-8", STRONA);
   } else {
@@ -318,8 +390,28 @@ void obsluzWykonawce() {
 void setup() {
   Serial.begin(115200);
   // najpierw Wi-Fi, potem ekran: start modułu radiowego nie rozstroi już pinów nakładki
-  bool wifiOk = WiFi.beginAP(WIFI_SSID, WIFI_PASS) == WL_AP_LISTENING;
+  bool wifiOk = false;
+  EEPROM.get(0, siec);
+  if (siec.znak == ZNAK_SIECI && siec.ssid[0]) {
+    siec.ssid[32] = 0; siec.haslo[63] = 0;
+    Serial.print("Lacze z siecia "); Serial.println(siec.ssid);
+    for (int proba = 0; proba < 2 && !wifiOk; proba++) {
+      WiFi.begin(siec.ssid, siec.haslo);
+      for (int i = 0; i < 20 && WiFi.status() != WL_CONNECTED; i++) delay(500);
+      wifiOk = WiFi.status() == WL_CONNECTED;
+    }
+    if (wifiOk) {
+      for (int i = 0; i < 20 && WiFi.localIP() == IPAddress(0, 0, 0, 0); i++) delay(250);  // czekamy na DHCP
+      trybKlient = true;
+    } else {
+      Serial.println("Nie polaczono - wlasna siec");
+      WiFi.disconnect();
+    }
+  }
+  if (!wifiOk) wifiOk = WiFi.beginAP(WIFI_SSID, WIFI_PASS) == WL_AP_LISTENING;
   delay(1000);
+  IPAddress ip = WiFi.localIP();
+  snprintf(adres, sizeof(adres), "%d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
 
   uint16_t id = tft.readID();
   if (id == 0xD3D3 || id == 0xFFFF || id == 0x0000) id = 0x9341;
@@ -334,8 +426,8 @@ void setup() {
   }
   serwer.begin();
   udp.begin(UDP_PORT);
-  Serial.print("Siec "); Serial.print(WIFI_SSID);
-  Serial.print(", strona: http://"); Serial.println(WiFi.localIP());
+  Serial.print("Siec "); Serial.print(trybKlient ? siec.ssid : WIFI_SSID);
+  Serial.print(", strona: http://"); Serial.println(adres);
 }
 
 // Polecenia z panelu przez USB (scripts/most.mjs): „K,<grzanie>,<okno>,<wentylator>,<przerwa>”
@@ -348,14 +440,7 @@ void odbierzUsb() {
     linia[n] = 0; n = 0;
     int g, o, w = 0;
     if (sscanf(linia, "K,%d,%d,%d", &g, &o, &w) < 2) continue;
-    serwerAt = millis();
-    if (millis() - recznie < 8000) continue;     // świeża zmiana z telefonu jeszcze nie dotarła do serwera
-    g = g ? 1 : 0; o = o ? 1 : 0; w = w ? 1 : 0;
-    if (g != sala.grzanie || o != sala.okno || w != sala.wentylator) {
-      sala.grzanie = g; sala.okno = o; sala.wentylator = w;
-      Serial.println("Zmiana z panelu");
-      odswiezEkran();
-    }
+    polecenie(g, o, w);
   }
 }
 
@@ -369,9 +454,9 @@ void loop() {
   static unsigned long tStan = 0;
   if (millis() - tStan > 2000) {                 // stan sali dla panelu (most USB)
     tStan = millis();
-    Serial.print("T,"); Serial.print((int)lround(sala.temp * 10)); Serial.print(',');
-    Serial.print(sala.wilg); Serial.print(','); Serial.print(sala.gwar); Serial.print(',');
-    Serial.println(sala.ruch);
+    char t[32];
+    linieT(t, sizeof(t));
+    Serial.println(t);
   }
   if (millis() - tLog > 10000) {
     tLog = millis();

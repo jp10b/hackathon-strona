@@ -10,6 +10,8 @@
  *
  * Tryby:
  *   --serial /dev/cu.usbmodemXXXX   UNO R4 na kablu USB (ekran wypisuje na USB każdą linię S/O)
+ *   --wifi [ip]                     UNO R4 z firmware/uno_r4_telefon w tej samej sieci Wi-Fi
+ *                                   (sieć UNO albo np. hotspot telefonu): GET /linie co 2 s, GET /k
  *   --udp                           laptop w sieci RownowagaKlasy: słucha UDP 4210 (linie S/O,
  *                                   pytania „E” wykonawcy) i wysyła „K,…” do UNO (--hub)
  *
@@ -23,7 +25,9 @@ import dgram from "node:dgram";
 import fs from "node:fs";
 import process from "node:process";
 
-const HELP = `Użycie: node scripts/most.mjs (--serial <port> | --udp) --key <klucz> [opcje]
+const HELP = `Użycie: node scripts/most.mjs (--serial <port> | --wifi [ip UNO] | --udp) --key <klucz> [opcje]
+  --wifi [ip]        UNO R4 z firmware/uno_r4_telefon w tej samej sieci Wi-Fi co komputer
+                     (bez adresu: szuka płytki sam – rozgłoszenie UDP 4210)
   --url <adres>      serwer (domyślnie http://localhost:3000)
   --co <s>           co ile sekund pytać serwer / wysyłać pomiary (domyślnie 2)
   --baud <n>         prędkość portu USB (domyślnie 115200)
@@ -39,6 +43,10 @@ function parseArgs(argv) {
     const next = () => argv[++i];
     if (k === "--serial") a.serial = next();
     else if (k === "--udp") a.udp = true;
+    else if (k === "--wifi") {
+      a.wifi = true;
+      if (argv[i + 1] && !argv[i + 1].startsWith("--")) a.uno = next();
+    }
     else if (k === "--key") a.key = next();
     else if (k === "--url") a.url = next();
     else if (k === "--co") a.co = Number(next());
@@ -171,11 +179,84 @@ function openSerial(path, baud, onData) {
 }
 
 // ---------------------------------------------------------------------------
+// Wi-Fi: UNO R4 z firmware/uno_r4_telefon – GET /linie (stan + ręczne zmiany), GET /k (polecenia)
+// ---------------------------------------------------------------------------
+/** Szuka UNO w sieci: wysyła „E” (pytanie wykonawcy) na rozgłoszenie i pod 192.168.4.1, UNO odpowiada „K,…” */
+function findUno(port) {
+  return new Promise((resolve) => {
+    const sock = dgram.createSocket("udp4");
+    const done = (ip) => {
+      clearInterval(again);
+      clearTimeout(stop);
+      sock.close();
+      resolve(ip);
+    };
+    sock.on("message", (msg, rinfo) => msg.toString().startsWith("K,") && done(rinfo.address));
+    sock.on("error", () => done(null));
+    const ask = () => {
+      for (const ip of ["255.255.255.255", "192.168.4.1"]) sock.send("E", port, ip, () => {});
+    };
+    sock.bind(0, () => {
+      sock.setBroadcast(true);
+      ask();
+    });
+    const again = setInterval(ask, 1000);
+    const stop = setTimeout(() => done(null), 5000);
+  });
+}
+
+async function openWifi(args) {
+  let uno = args.uno ?? null;
+  let failures = 0;
+  const get = async (path) => {
+    const res = await fetch(`http://${uno}${path}`, { signal: AbortSignal.timeout(3000), cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.text();
+  };
+  const locate = async () => {
+    while (!uno) {
+      log("Szukam UNO w sieci Wi-Fi…");
+      uno = await findUno(args.port);
+      if (!uno) log("Nie znalazłem UNO – sprawdź, czy komputer jest w tej samej sieci co płytka (adres jest na ekranie UNO). Można podać go wprost: --wifi <ip>");
+    }
+    log(`UNO: http://${uno}`);
+  };
+  await locate();
+
+  let polling = false;
+  setInterval(async () => {
+    if (polling) return;
+    polling = true;
+    try {
+      for (const line of (await get("/linie")).split(/\r?\n/)) onLine(line);
+      if (failures >= 3) log("UNO znów odpowiada");
+      failures = 0;
+    } catch (err) {
+      failures++;
+      if (failures === 3) log(`UNO nie odpowiada (${err.message})`);
+      if (failures >= 5 && !args.uno) {
+        uno = null; // adres mógł się zmienić (restart, inna sieć)
+        await locate();
+        failures = 0;
+      }
+    } finally {
+      polling = false;
+    }
+  }, 2000);
+
+  return (k) => {
+    const [, g, o, w] = k.split(",");
+    if (uno) get(`/k?g=${g}&o=${o}&w=${w ?? 0}`).catch(() => {});
+  };
+}
+
+// ---------------------------------------------------------------------------
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) return console.log(HELP);
   if (args.list) return listPorts();
-  if (!args.serial === !args.udp) throw new Error(`Wybierz dokładnie jeden tryb: --serial <port> albo --udp\n\n${HELP}`);
+  if ([args.serial, args.udp, args.wifi].filter(Boolean).length !== 1)
+    throw new Error(`Wybierz dokładnie jeden tryb: --serial <port>, --wifi albo --udp\n\n${HELP}`);
   if (!/^[0-9a-f]{64}$/i.test(args.key ?? "")) throw new Error("Podaj --key: 64-znakowy klucz urządzenia (panel → sala → Podłącz urządzenie)");
   if (!(args.co >= 1)) throw new Error("--co musi być ≥ 1 s");
 
@@ -184,7 +265,9 @@ async function main() {
   /** Odpowiedź na pytanie „E” wykonawcy (tylko UDP) */
   let udp = null;
 
-  if (args.serial) {
+  if (args.wifi) {
+    sendK = await openWifi(args);
+  } else if (args.serial) {
     const port = openSerial(args.serial, args.baud, onLine);
     sendK = (k) => port.write(`${k}\n`);
     log(`USB ${args.serial} @ ${args.baud} → ${args.url}`);
