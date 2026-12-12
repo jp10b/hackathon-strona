@@ -71,7 +71,7 @@ export function Board(p: BoardProps) {
     const el = ref.current;
     if (!el) return;
     const { width, height } = el.getBoundingClientRect();
-    const k = clamp(Math.min((width - 48) / WORLD.w, (height - 180) / WORLD.h), width < 700 ? 0.62 : 0.42, 1.2);
+    const k = clamp(Math.min((width - 76) / WORLD.w, (height - 180) / WORLD.h), width < 700 ? 0.62 : 0.42, 1.2);
     setView({ k, x: Math.max(24, (width - WORLD.w * k) / 2), y: Math.max(92, (height - WORLD.h * k) / 2 + 24) });
   }, []);
 

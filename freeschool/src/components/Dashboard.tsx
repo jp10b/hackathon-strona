@@ -1,8 +1,9 @@
 "use client";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNow } from "@/hooks/useNow";
+import { useStoredFlag } from "@/hooks/useStoredFlag";
 import { useRoomData, useRooms } from "@/hooks/useRoomData";
 import { useWeather } from "@/hooks/useWeather";
 import { isManual } from "@/lib/balance";
@@ -16,7 +17,7 @@ import { Inspector } from "./board/Inspector";
 import { Header } from "./Header";
 import { SettingsPanel } from "./SettingsPanel";
 import { DashboardSkeleton, LoadFailed, SchemaMissing } from "./States";
-import { Button, Card } from "./ui";
+import { Button, Card, cx } from "./ui";
 
 interface Health {
   secret_key: boolean;
@@ -26,6 +27,7 @@ interface Health {
 
 export function Dashboard({ roomId, onUnpair }: { roomId: string; onUnpair: () => void }) {
   const [selected, setSelected] = useState<NodeId | null>(null);
+  const [panelHidden, setPanelHidden] = useStoredFlag("freeschool-panel-hidden");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const router = useRouter();
@@ -54,6 +56,13 @@ export function Dashboard({ roomId, onUnpair }: { roomId: string; onUnpair: () =
   if (!room) return <DeviceGone onUnpair={onUnpair} />;
   if (data.error?.kind === "schema") return <SchemaMissing message={data.error.message} />;
   if (!data.loaded || !data.settings || !data.state || !derived) return <DashboardSkeleton />;
+
+  // schowany panel wysuwa się tylko na czas zaznaczenia – tam są szczegóły i sterowanie
+  const panelOpen = !panelHidden || selected !== null;
+  function togglePanel() {
+    setPanelHidden(panelOpen);
+    if (panelOpen) setSelected(null);
+  }
 
   const { settings, state, reading } = data;
   const manual = isManual(settings, state, new Date(now));
@@ -115,8 +124,8 @@ export function Dashboard({ roomId, onUnpair }: { roomId: string; onUnpair: () =
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-paper lg:h-dvh lg:flex-row">
-      <div className="relative h-[72dvh] min-w-0 shrink-0 lg:h-auto lg:flex-1 lg:shrink">
+    <div className="flex min-h-dvh flex-col bg-paper lg:h-dvh lg:flex-row lg:overflow-hidden">
+      <div className={cx("relative min-w-0 shrink-0 lg:h-auto lg:flex-1 lg:shrink", panelOpen ? "h-[72dvh]" : "h-dvh")}>
         <Board {...shared} className="h-full" />
         <Header
           room={room}
@@ -152,8 +161,26 @@ export function Dashboard({ roomId, onUnpair }: { roomId: string; onUnpair: () =
             </p>
           </div>
         )}
+        <button
+          type="button"
+          onClick={togglePanel}
+          aria-expanded={panelOpen}
+          aria-controls="room-panel"
+          aria-label={panelOpen ? "Schowaj panel" : "Pokaż panel"}
+          title={panelOpen ? "Schowaj panel" : "Pokaż panel"}
+          className="absolute bottom-4 right-4 z-10 grid size-10 place-items-center rounded-full border border-line bg-card text-ink-soft shadow-[0_1px_2px_rgb(23_24_26/0.05),0_6px_16px_-10px_rgb(23_24_26/0.3)] transition-colors hover:bg-paper-deep hover:text-ink lg:bottom-auto lg:right-0 lg:top-1/2 lg:h-16 lg:w-7 lg:-translate-y-1/2 lg:rounded-l-xl lg:rounded-r-none lg:border-r-0"
+        >
+          <ChevronRight aria-hidden className={cx("size-4 transition-transform", panelOpen ? "rotate-90 lg:rotate-0" : "-rotate-90 lg:rotate-180")} />
+        </button>
       </div>
-      <aside className="border-t border-line bg-paper-deep lg:my-3 lg:mr-3 lg:w-[372px] lg:shrink-0 lg:overflow-y-auto lg:rounded-2xl lg:border lg:shadow-[0_8px_30px_-16px_rgb(23_24_26/0.3)]">
+      <aside
+        id="room-panel"
+        inert={!panelOpen}
+        className={cx(
+          "border-t border-line bg-paper-deep lg:my-3 lg:w-[372px] lg:shrink-0 lg:overflow-y-auto lg:rounded-2xl lg:border lg:shadow-[0_8px_30px_-16px_rgb(23_24_26/0.3)] lg:transition-[margin,visibility] lg:duration-300 lg:ease-out motion-reduce:transition-none",
+          panelOpen ? "lg:mr-3" : "max-lg:hidden lg:invisible lg:mr-[-372px]",
+        )}
+      >
         <Inspector {...shared} roomId={room.id} events={data.events} onSettings={() => setSettingsOpen(true)} />
       </aside>
 
