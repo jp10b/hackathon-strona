@@ -218,7 +218,7 @@ export default function Home() {
                 </div>
                 <p className="mt-6 text-sm font-medium text-gold-ink">Krok 1</p>
                 <h3 className="mt-1 text-xl font-medium tracking-tight">Mierzy</h3>
-                <p className="mt-2 text-[15px] leading-snug text-mute">ESP32 co około 10 sekund wysyła odczyty z czujników jednym żądaniem HTTPS.</p>
+                <p className="mt-2 text-[15px] leading-snug text-mute">Arduino Nano co około 10 sekund wysyła odczyty z czujników jednym żądaniem HTTPS.</p>
               </div>
 
               <div data-reveal style={{ "--d": "100ms" } as CSSProperties}>

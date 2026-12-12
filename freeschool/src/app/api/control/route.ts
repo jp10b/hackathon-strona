@@ -17,7 +17,7 @@ const Body = z.object({
 /**
  * Ręczne sterowanie. Zapisuje room_state i ustawia override_until,
  * więc automat nie nadpisze decyzji nauczyciela przez override_minutes.
- * ESP32 odbierze zmianę w odpowiedzi na kolejny /api/ingest.
+ * Arduino Nano odbierze zmianę w odpowiedzi na kolejny /api/ingest.
  */
 export const POST = handle(async (request: NextRequest) => {
   if (!(await isAdmin(request))) return jsonError(401, "Wymagane logowanie");

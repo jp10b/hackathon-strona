@@ -21,7 +21,7 @@ export const POST = handle(async (request: NextRequest) => {
     "rooms",
   ) as Room;
   const device = must(
-    await db.from("devices").insert({ room_id: room.id, name: `ESP32 – ${room.name}` }).select().single(),
+    await db.from("devices").insert({ room_id: room.id, name: `Arduino Nano – ${room.name}` }).select().single(),
     "devices",
   ) as Device;
 

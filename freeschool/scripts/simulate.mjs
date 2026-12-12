@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Symulator ESP32 dla „Równowagi w sali”.
+ * Symulator Arduino Nano dla „Równowagi w sali”.
  *
  *   npm run simulate -- --key <api_key> [--url http://localhost:3000] [--interval 3] [--scenario normal]
  *
@@ -230,7 +230,7 @@ const SIMS = KEYS.map((key, i) => {
   return createRoom(key, scenario, KEYS.length > 1 ? `sala ${i + 1}` : "sala");
 });
 
-console.log(bold(`freeschool – symulator ESP32`));
+console.log(bold(`freeschool – symulator Arduino Nano`));
 console.log(
   dim(
     `URL: ${URL_BASE}/api/ingest · co ${INTERVAL} s · ${SIMS.map((x) => (SIMS.length > 1 ? `${x.label}: ${x.scenario}` : `scenariusz: ${x.scenario}`)).join(", ")} · Ctrl+C kończy`,

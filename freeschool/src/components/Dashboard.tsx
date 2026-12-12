@@ -7,18 +7,16 @@ import { useRoomData, useRooms } from "@/hooks/useRoomData";
 import { useWeather } from "@/hooks/useWeather";
 import { isManual } from "@/lib/balance";
 import { api } from "@/lib/client";
-import type { MetricKey } from "@/lib/metrics";
+import { savePairing } from "@/lib/pairing";
 import { summarize } from "@/lib/summary";
-import type { Settings } from "@/lib/types";
-import { Controls } from "./Controls";
-import { EventLog } from "./EventLog";
+import type { RoomState, Settings } from "@/lib/types";
+import { Board } from "./board/Board";
+import type { ControlBody, NodeId, RoomActions } from "./board/graph";
+import { Inspector } from "./board/Inspector";
 import { Header } from "./Header";
-import { BalanceCard } from "./BalanceCard";
-import { HistoryChart } from "./HistoryChart";
 import { SettingsPanel } from "./SettingsPanel";
-import { DashboardSkeleton, LoadFailed, SchemaMissing, WaitingForData } from "./States";
+import { DashboardSkeleton, LoadFailed, SchemaMissing } from "./States";
 import { Button, Card } from "./ui";
-import { WeightsTable } from "./WeightsTable";
 
 interface Health {
   secret_key: boolean;
@@ -27,7 +25,9 @@ interface Health {
 }
 
 export function Dashboard({ roomId, onUnpair }: { roomId: string; onUnpair: () => void }) {
-  const [metric, setMetric] = useState<MetricKey>("co2");
+  const [selected, setSelected] = useState<NodeId | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const router = useRouter();
   const { rooms, error: roomsError } = useRooms();
   const [health, setHealth] = useState<Health | null>(null);
@@ -60,6 +60,54 @@ export function Dashboard({ roomId, onUnpair }: { roomId: string; onUnpair: () =
   const overrideActive = settings.auto_mode && manual;
   const mode = !settings.auto_mode ? "manual" : overrideActive ? "override" : "auto";
 
+  const online = reading !== null && now - new Date(reading.created_at).getTime() < 60_000;
+
+  /** Jeden zapis naraz; błąd pokazujemy na tablicy. */
+  async function run<T>(call: () => Promise<T>, apply: (res: T) => void): Promise<string | null> {
+    setBusy(true);
+    setActionError(null);
+    try {
+      apply(await call());
+      return null;
+    } catch (e) {
+      const message = (e as Error).message;
+      setActionError(message);
+      return message;
+    } finally {
+      setBusy(false);
+    }
+  }
+  const actions: RoomActions = {
+    busy,
+    error: actionError,
+    control: async (body: ControlBody) => {
+      await run(
+        () => api<{ state: RoomState }>("/api/control", { body: { room_id: roomId, ...body } }),
+        (res) => data.patch({ state: res.state }),
+      );
+    },
+    saveSettings: (patch: Partial<Settings>) =>
+      run(
+        () => api<{ settings: Settings }>("/api/settings", { method: "PUT", body: { room_id: roomId, ...patch } }),
+        (res) => data.patch({ settings: res.settings }),
+      ),
+  };
+  const shared = {
+    reading,
+    settings,
+    state,
+    summary: derived,
+    weather,
+    online,
+    live: data.live,
+    mode,
+    now,
+    slackReady: health?.slack ?? true,
+    actions,
+    selected,
+    onSelect: setSelected,
+  } as const;
+
   async function logout() {
     await api("/api/logout", { method: "POST" }).catch(() => null);
     router.replace("/login");
@@ -67,57 +115,47 @@ export function Dashboard({ roomId, onUnpair }: { roomId: string; onUnpair: () =
   }
 
   return (
-    <div className="min-h-screen">
-      <Header
-        name={room.name}
-        onBack={onUnpair}
-        lastReadingAt={reading?.created_at ?? null}
-        now={now}
-        live={data.live}
-        mode={mode}
-        overrideUntil={state.override_until}
-        showLogout={Boolean(health?.auth)}
-        onSettings={() => setSettingsOpen(true)}
-        onLogout={logout}
-        weather={weather}
-      />
-
-      <div className="mx-auto grid max-w-[1400px] lg:grid-cols-[minmax(0,1fr)_380px]">
-        <main className="min-w-0 space-y-4 p-4 md:p-6">
-          {health && !health.secret_key && (
-            <div className="flex items-start gap-3 rounded-xl border border-high/40 bg-high-wash px-4 py-3 text-sm text-high" role="alert">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-              <p>
-                Serwer nie ma <code className="font-mono">SUPABASE_SECRET_KEY</code> – odczyty z ESP32, sterowanie i ustawienia nie
-                zapiszą się. Dodaj klucz secret do <code className="font-mono">.env.local</code> i zrestartuj serwer.
-              </p>
-            </div>
-          )}
-          {data.error && (
-            <p className="rounded-xl bg-high-wash px-4 py-3 text-sm text-high" role="alert">
-              Problem z odświeżeniem danych: {data.error.message}
+    <div className="flex min-h-dvh flex-col bg-paper lg:h-dvh lg:flex-row">
+      <div className="relative h-[72dvh] min-w-0 shrink-0 lg:h-auto lg:flex-1 lg:shrink">
+        <Board {...shared} className="h-full" />
+        <Header
+          room={room}
+          rooms={rooms}
+          onSwitch={(id) => {
+            setSelected(null);
+            savePairing({ roomId: id, connected: true });
+          }}
+          onBack={onUnpair}
+          online={online}
+          lastReadingAt={reading?.created_at ?? null}
+          now={now}
+          mode={mode}
+          overrideUntil={state.override_until}
+          showLogout={Boolean(health?.auth)}
+          onMode={() => setSelected("auto")}
+          onSettings={() => setSettingsOpen(true)}
+          onLogout={logout}
+          weather={weather}
+        />
+        {(data.error || (health && !health.secret_key)) && (
+          <div className="absolute inset-x-4 top-20 z-10 mx-auto flex max-w-2xl items-start gap-3 rounded-xl border border-high/40 bg-high-wash px-4 py-3 text-sm text-high" role="alert">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            <p>
+              {data.error ? (
+                `Problem z odświeżeniem danych: ${data.error.message}`
+              ) : (
+                <>
+                  Serwer nie ma <code className="font-mono">SUPABASE_SECRET_KEY</code> – sterowanie i ustawienia nie zapiszą się. Dodaj klucz do{" "}
+                  <code className="font-mono">.env.local</code> i zrestartuj serwer.
+                </>
+              )}
             </p>
-          )}
-          {!reading && <WaitingForData apiKeyHint="<api_key>" />}
-
-          <BalanceCard balance={derived.balance} status={derived.status} low={derived.low} high={derived.high} />
-          <WeightsTable reading={reading} settings={settings} status={derived.status} selected={metric} onSelect={setMetric} />
-          <HistoryChart roomId={room.id} settings={settings} lastReadingAt={reading?.created_at ?? null} metric={metric} onMetric={setMetric} />
-        </main>
-
-        <aside className="border-line bg-card lg:min-h-[calc(100vh-4rem)] lg:border-l">
-          <Controls
-            roomId={room.id}
-            state={state}
-            settings={settings}
-            led={derived.led}
-            overrideActive={overrideActive}
-            onState={(s) => data.patch({ state: s })}
-            onSettings={(s: Settings) => data.patch({ settings: s })}
-          />
-          <EventLog events={data.events} now={now} />
-        </aside>
+          </div>
+        )}
       </div>
+      <aside className="border-t border-line bg-paper-deep lg:my-3 lg:mr-3 lg:w-[372px] lg:shrink-0 lg:overflow-y-auto lg:rounded-2xl lg:border lg:shadow-[0_8px_30px_-16px_rgb(23_24_26/0.3)]">
+        <Inspector {...shared} roomId={room.id} events={data.events} onSettings={() => setSettingsOpen(true)} />
+      </aside>
 
       {settingsOpen && (
         <SettingsPanel

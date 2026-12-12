@@ -1,7 +1,6 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { GlassPanel } from "@/components/GlassScene";
 import { Wordmark } from "@/components/Wordmark";
 import { api } from "@/lib/client";
 import { supabaseAuth } from "@/lib/supabase/browser";
@@ -85,49 +84,44 @@ export function LoginForm({ passwordEnabled }: { passwordEnabled: boolean }) {
   }
 
   return (
-    <GlassPanel className="w-full max-w-sm p-8">
-      <h1>
-        <Wordmark className="h-9" />
-      </h1>
-      <p className="mt-4 text-ink/75">Panel nauczyciela. Zaloguj się kontem szkolnym.</p>
+    <div className="w-full max-w-[400px] text-center">
+      <Wordmark className="mx-auto h-9" />
+      <h1 className="mt-10 text-4xl font-medium tracking-[-0.03em]">Witaj ponownie</h1>
+      <p className="mt-3 text-lg text-ink-soft">Panel nauczyciela freeschool.</p>
 
       <button
         type="button"
         onClick={google}
         disabled={busy !== null}
-        className="mt-6 flex w-full items-center justify-center gap-3 rounded-full border border-white/70 bg-white/75 px-4 py-2.5 font-medium shadow-[0_1px_2px_rgb(23_24_26/0.1)] transition-colors hover:bg-white disabled:opacity-50"
+        className="mt-10 flex h-14 w-full items-center justify-center gap-3 rounded-full border border-line text-lg font-medium transition-colors hover:bg-paper-deep disabled:opacity-50"
       >
         <GoogleIcon />
         {busy === "google" ? "Łączę z Google…" : "Zaloguj się przez Google"}
       </button>
 
-      {error && <p className="mt-4 text-sm text-high" role="alert">{error}</p>}
+      {error && <p className="mt-4 text-high" role="alert">{error}</p>}
 
       {passwordEnabled && (
-        <form onSubmit={submit} className="mt-6 border-t border-ink/10 pt-5">
-          <label htmlFor="password" className="block text-sm font-medium">
-            Hasło awaryjne
-          </label>
-          <div className="mt-1.5 flex gap-2">
-            <input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full min-w-0 rounded-xl border border-white/70 bg-white/70 px-4 py-2.5"
-            />
-            <button
-              type="submit"
-              disabled={busy !== null}
-              className="rounded-full bg-ink px-5 py-2.5 font-medium text-card transition-colors hover:bg-ink/85 disabled:opacity-50"
-            >
-              {busy === "password" ? "…" : "Wejdź"}
-            </button>
-          </div>
+        <form onSubmit={submit}>
+          <p className="my-6 flex items-center gap-4 text-ink-soft">
+            <span className="h-px flex-1 bg-line" /> lub <span className="h-px flex-1 bg-line" />
+          </p>
+          <label htmlFor="password" className="sr-only">Hasło awaryjne</label>
+          <input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            placeholder="Hasło awaryjne"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="h-14 w-full rounded-2xl bg-paper-deep px-5 text-lg outline-none placeholder:text-ink-faint focus:ring-2 focus:ring-ink/40"
+          />
+          <button type="submit" disabled={busy !== null} className="mt-4 h-14 w-full rounded-full bg-ink text-lg font-medium text-paper transition-opacity hover:opacity-90 disabled:opacity-50">
+            {busy === "password" ? "Sprawdzam…" : "Wejdź"}
+          </button>
         </form>
       )}
-    </GlassPanel>
+    </div>
   );
 }

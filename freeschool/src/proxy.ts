@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_COOKIE, isAuthorizedCookie } from "@/lib/auth";
 
 /**
- * Ścieżki bez logowania do panelu. Endpointy dla ESP32 (ingest, commands, weather)
+ * Ścieżki bez logowania do panelu. Endpointy dla Arduino Nano (ingest, commands, weather)
  * same sprawdzają x-device-key; /api/report sprawdza Bearer CRON_SECRET albo cookie.
  */
 const PUBLIC_PATHS = ["/login", "/api/login", "/api/ingest", "/api/commands", "/api/weather", "/api/report"];

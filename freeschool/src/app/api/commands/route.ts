@@ -9,7 +9,7 @@ import type { Reading, RoomState, Settings } from "@/lib/types";
 import { getWeather } from "@/lib/weather";
 
 /**
- * ESP32 pyta backend o polecenia BEZ wysyłania odczytu – np. urządzenie
+ * Arduino Nano pyta backend o polecenia BEZ wysyłania odczytu – np. urządzenie
  * z samym wentylatorem/przekaźnikiem albo szybkie odpytywanie między pomiarami.
  * Zwraca docelowy stan elementów wykonawczych, sygnały z ostatniego odczytu sali i pogodę.
  */

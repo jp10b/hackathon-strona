@@ -31,6 +31,7 @@ export function HistoryChart({
   lastReadingAt,
   metric: metricProp,
   onMetric,
+  compact,
 }: {
   roomId: string;
   settings: Settings | null;
@@ -39,6 +40,8 @@ export function HistoryChart({
   /** Wybrana waga sterowana z zewnątrz (np. kliknięciem w tabeli wag) */
   metric?: MetricKey;
   onMetric?: (k: MetricKey) => void;
+  /** Wąska wersja do panelu bocznego: bez ramki i bez wyboru wagi */
+  compact?: boolean;
 }) {
   const [innerMetric, setInnerMetric] = useState<MetricKey>("co2");
   const metric = metricProp ?? innerMetric;
@@ -107,7 +110,7 @@ export function HistoryChart({
   const domain: [number, number] = [Math.floor(lo - pad), Math.ceil(hi + pad)];
 
   return (
-    <Card className="min-w-0 p-5">
+    <Card className={compact ? "min-w-0 border-0 shadow-none" : "min-w-0 p-5"}>
       <SectionTitle
         aside={
           <Segmented
@@ -118,10 +121,10 @@ export function HistoryChart({
           />
         }
       >
-        Historia: {METRICS[metric].label.toLowerCase()}
+        {compact ? "Historia" : `Historia: ${METRICS[metric].label.toLowerCase()}`}
       </SectionTitle>
 
-      <div className="-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Metryka">
+      <div className={compact ? "hidden" : "-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 pb-1"} role="tablist" aria-label="Metryka">
         {METRIC_KEYS.map((k) => (
           <button
             key={k}
@@ -140,7 +143,7 @@ export function HistoryChart({
         ))}
       </div>
 
-      <div className="h-[300px]">
+      <div className={compact ? "h-[190px]" : "h-[300px]"}>
         {error ? (
           <p className="grid h-full place-items-center text-sm text-high">Nie udało się pobrać historii: {error}</p>
         ) : loading ? (

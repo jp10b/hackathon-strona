@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Panel · freeschool",
-  description: "Złoty środek w klasie: powietrze, ciepło, światło, hałas, ruch i postawa – na żywo z ESP32.",
+  description: "Złoty środek w klasie: powietrze, ciepło, światło, hałas, ruch i postawa – na żywo z Arduino Nano.",
 };
 
 export const viewport: Viewport = {

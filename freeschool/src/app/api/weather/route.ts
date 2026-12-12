@@ -4,7 +4,7 @@ import { deviceFromRequest } from "@/lib/device";
 import { getWeather } from "@/lib/weather";
 
 /**
- * Pogoda na zewnątrz (Open-Meteo, odświeżana co 10 min) – dla ESP32 (x-device-key)
+ * Pogoda na zewnątrz (Open-Meteo, odświeżana co 10 min) – dla Arduino Nano (x-device-key)
  * i dla panelu (cookie). Zawiera prognozę temperatury na najbliższe 12 h.
  */
 export const GET = handle(async (request: NextRequest) => {

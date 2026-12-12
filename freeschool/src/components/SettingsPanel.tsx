@@ -1,5 +1,5 @@
 "use client";
-import { Check, Copy, Eye, EyeOff, Send, X } from "lucide-react";
+import { Check, Copy, Cpu, DoorOpen, Eye, EyeOff, Send, SlidersHorizontal, X, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, relativeTime } from "@/lib/client";
 import { METRICS, METRIC_KEYS, type MetricKey } from "@/lib/metrics";
@@ -15,6 +15,15 @@ const EXTRA_FIELDS: { key: keyof Settings; label: string; unit: string; step: nu
   { key: "alert_cooldown_min", label: "Odstęp między alertami", unit: "min", step: 1 },
   { key: "override_minutes", label: "Sterowanie ręczne trwa", unit: "min", step: 1 },
 ];
+
+const TABS = [
+  { id: "thresholds", label: "Złoty środek", icon: SlidersHorizontal },
+  { id: "auto", label: "Automat i alerty", icon: Zap },
+  { id: "device", label: "Urządzenie", icon: Cpu },
+  { id: "report", label: "Raport", icon: Send },
+  { id: "room", label: "Klasa", icon: DoorOpen },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
 
 function toDraft(s: Settings): Draft {
   const d: Draft = {};
@@ -41,6 +50,7 @@ export function SettingsPanel({
   onUnpair: () => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(settings));
+  const [tab, setTab] = useState<Tab>("thresholds");
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -70,7 +80,7 @@ export function SettingsPanel({
       const res = await api<{ settings: Settings }>("/api/settings", { method: "PUT", body });
       onSettings(res.settings);
       setDraft(toDraft(res.settings));
-      setMsg({ ok: true, text: "Zapisano progi złotego środka." });
+      setMsg({ ok: true, text: "Zapisano." });
     } catch (err) {
       setMsg({ ok: false, text: (err as Error).message });
     } finally {
@@ -81,77 +91,102 @@ export function SettingsPanel({
   const set = (k: string, v: string | boolean) => setDraft((d) => ({ ...d, [k]: v }));
   const invalid = (k: MetricKey) => Number(String(draft[`${k}_min`]).replace(",", ".")) >= Number(String(draft[`${k}_max`]).replace(",", "."));
 
+  const formTab = tab === "thresholds" || tab === "auto";
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-      <button type="button" aria-label="Zamknij ustawienia" className="absolute inset-0 bg-ink/30 backdrop-blur-[2px]" onClick={onClose} />
-      <aside className="relative flex h-full w-full max-w-xl flex-col overflow-y-auto bg-paper shadow-2xl animate-rise">
-        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-paper/95 px-6 py-4 backdrop-blur">
-          <div>
-            <p className="text-sm text-ink-faint">Ustawienia</p>
-            <h2 id="settings-title" className="font-serif text-2xl font-semibold">{room.name}</h2>
+    <div className="fixed inset-0 z-50 grid place-items-center p-3 md:p-8" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <button type="button" aria-label="Zamknij ustawienia" className="absolute inset-0 cursor-default bg-black/55 backdrop-blur-md" onClick={onClose} />
+      <div className="theme-dark relative flex h-[min(740px,100%)] w-full max-w-[1000px] animate-rise flex-col overflow-hidden rounded-[28px] bg-paper text-ink shadow-[0_40px_120px_-20px_rgb(0_0_0/0.7)]">
+        <header className="flex items-center justify-between gap-4 px-6 pb-4 pt-6 md:px-8">
+          <div className="min-w-0">
+            <h2 id="settings-title" className="text-2xl font-medium tracking-tight">Ustawienia</h2>
+            <p className="truncate text-ink-soft">{room.name}</p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-full p-2 hover:bg-paper-deep" aria-label="Zamknij">
+          <button type="button" onClick={onClose} className="grid size-10 shrink-0 place-items-center rounded-full bg-paper-deep hover:bg-line" aria-label="Zamknij">
             <X className="size-5" />
           </button>
         </header>
 
-        <div className="space-y-10 px-6 py-6">
-          <form onSubmit={save} className="space-y-6">
-            <section>
-              <h3 className="font-serif text-lg font-semibold">Złoty środek</h3>
-              <p className="mb-3 text-sm text-ink-soft">Poniżej minimum – skrajność 1, powyżej maksimum – skrajność 2.</p>
-              <div className="overflow-hidden rounded-xl border border-line bg-card">
-                <div className="grid grid-cols-[1fr_6rem_6rem] gap-2 border-b border-line px-4 py-2 text-xs font-medium text-ink-faint">
-                  <span>Waga</span>
-                  <span>min</span>
-                  <span>max</span>
-                </div>
-                {METRIC_KEYS.map((k) => (
-                  <div key={k} className={cx("grid grid-cols-[1fr_6rem_6rem] items-center gap-2 px-4 py-2 odd:bg-paper/50", invalid(k) && "bg-high-wash")}>
-                    <label htmlFor={`${k}_min`} className="text-sm">
-                      {METRICS[k].label} <span className="text-ink-faint">({METRICS[k].unit})</span>
-                    </label>
-                    <NumInput id={`${k}_min`} value={String(draft[`${k}_min`])} onChange={(v) => set(`${k}_min`, v)} invalid={invalid(k)} />
-                    <NumInput id={`${k}_max`} value={String(draft[`${k}_max`])} onChange={(v) => set(`${k}_max`, v)} invalid={invalid(k)} aria-label={`${METRICS[k].label} maksimum`} />
-                  </div>
-                ))}
-              </div>
-            </section>
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <nav aria-label="Sekcje ustawień" className="flex shrink-0 gap-1 overflow-x-auto px-4 pb-3 md:w-64 md:flex-col md:overflow-visible md:pb-6 md:pl-5 md:pr-2">
+            {TABS.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                aria-current={tab === id ? "page" : undefined}
+                onClick={() => setTab(id)}
+                className={cx(
+                  "flex h-12 shrink-0 items-center gap-3 rounded-xl px-4 text-left text-[17px] font-medium transition-colors",
+                  tab === id ? "bg-paper-deep text-ink" : "text-ink-soft hover:bg-paper-deep/60 hover:text-ink",
+                )}
+              >
+                <Icon className="size-5 shrink-0" strokeWidth={1.8} /> {label}
+              </button>
+            ))}
+          </nav>
 
-            <section>
-              <h3 className="mb-3 font-serif text-lg font-semibold">Automat i alerty</h3>
-              <div className="space-y-2 rounded-xl border border-line bg-card p-4">
-                {EXTRA_FIELDS.map((f) => (
-                  <div key={f.key} className="flex items-center justify-between gap-3">
-                    <label htmlFor={f.key} className="text-sm">{f.label}</label>
-                    <div className="flex items-center gap-2">
-                      <NumInput id={f.key} value={String(draft[f.key])} onChange={(v) => set(f.key, v)} step={f.step} />
-                      <span className="w-8 text-sm text-ink-faint">{f.unit}</span>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-7 md:pl-4 md:pr-8">
+            {formTab && (
+              <form onSubmit={save} className="space-y-5">
+                {tab === "thresholds" ? (
+                  <section>
+                    <p className="mb-4 text-ink-soft">Zakres, w którym waga jest w normie. Poniżej minimum to „za mało”, powyżej maksimum „za dużo”.</p>
+                    <div className="overflow-hidden rounded-2xl bg-card">
+                      <div className="grid grid-cols-[1fr_6rem_6rem] gap-2 px-4 py-2.5 text-sm text-ink-faint">
+                        <span>Waga</span>
+                        <span>Minimum</span>
+                        <span>Maksimum</span>
+                      </div>
+                      {METRIC_KEYS.map((k) => (
+                        <div key={k} className={cx("grid grid-cols-[1fr_6rem_6rem] items-center gap-2 border-t border-line px-4 py-2.5", invalid(k) && "bg-high-wash")}>
+                          <label htmlFor={`${k}_min`}>
+                            {METRICS[k].label} <span className="text-ink-faint">({METRICS[k].unit})</span>
+                          </label>
+                          <NumInput id={`${k}_min`} value={String(draft[`${k}_min`])} onChange={(v) => set(`${k}_min`, v)} invalid={invalid(k)} />
+                          <NumInput id={`${k}_max`} value={String(draft[`${k}_max`])} onChange={(v) => set(`${k}_max`, v)} invalid={invalid(k)} aria-label={`${METRICS[k].label} maksimum`} />
+                        </div>
+                      ))}
                     </div>
-                  </div>
-                ))}
-                <div className="flex items-center justify-between gap-3 pt-2">
-                  <span className="text-sm">Alerty na Slacku</span>
-                  <Switch label="Alerty na Slacku" checked={Boolean(draft.slack_alerts)} onChange={(v) => set("slack_alerts", v)} />
+                  </section>
+                ) : (
+                  <section>
+                    <p className="mb-4 text-ink-soft">Jak szybko automat reaguje i jak często wysyła alerty.</p>
+                    <div className="overflow-hidden rounded-2xl bg-card">
+                      {EXTRA_FIELDS.map((f) => (
+                        <div key={f.key} className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
+                          <label htmlFor={f.key}>{f.label}</label>
+                          <div className="flex items-center gap-2">
+                            <NumInput id={f.key} value={String(draft[f.key])} onChange={(v) => set(f.key, v)} step={f.step} />
+                            <span className="w-9 text-sm text-ink-faint">{f.unit}</span>
+                          </div>
+                        </div>
+                      ))}
+                      <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+                        <span>Alerty na Slacku</span>
+                        <Switch label="Alerty na Slacku" checked={Boolean(draft.slack_alerts)} onChange={(v) => set("slack_alerts", v)} />
+                      </div>
+                    </div>
+                  </section>
+                )}
+                <div className="flex flex-wrap items-center gap-4">
+                  <Button type="submit" variant="primary" disabled={saving} className="h-11 rounded-full px-6 text-[15px]">
+                    {saving ? "Zapisuję…" : "Zapisz"}
+                  </Button>
+                  {msg && <p className={cx("text-sm", msg.ok ? "text-ink-soft" : "text-high")}>{msg.text}</p>}
                 </div>
-              </div>
-            </section>
-
-            <div className="flex items-center gap-3">
-              <Button type="submit" variant="primary" disabled={saving}>{saving ? "Zapisuję…" : "Zapisz ustawienia"}</Button>
-              {msg && <p className={cx("text-sm", msg.ok ? "text-gold-deep" : "text-high")}>{msg.text}</p>}
-            </div>
-          </form>
-
-          <Devices roomId={room.id} />
-          <ReportSender roomId={room.id} />
-          <section>
-            <h3 className="font-serif text-lg font-semibold">Klasa</h3>
-            <p className="mb-3 text-sm text-ink-soft">Wróć do listy klas, żeby wybrać inną albo połączyć nowe urządzenie.</p>
-            <Button onClick={onUnpair}>Zmień klasę</Button>
-          </section>
+              </form>
+            )}
+            {tab === "device" && <Devices roomId={room.id} />}
+            {tab === "report" && <ReportSender roomId={room.id} />}
+            {tab === "room" && (
+              <section>
+                <p className="mb-4 text-ink-soft">Wróć do listy klas, żeby wybrać inną albo połączyć nowe urządzenie.</p>
+                <Button onClick={onUnpair} className="h-11 rounded-full px-6 text-[15px]">Zmień klasę</Button>
+              </section>
+            )}
+          </div>
         </div>
-      </aside>
+      </div>
     </div>
   );
 }
@@ -181,7 +216,7 @@ function NumInput({
       onChange={(e) => onChange(e.target.value)}
       aria-invalid={invalid || undefined}
       className={cx(
-        "w-24 rounded-lg border bg-paper px-2 py-1.5 text-right font-mono text-sm tabular",
+        "h-9 w-24 rounded-lg border bg-paper px-2 text-right text-[15px] tabular",
         invalid ? "border-high text-high" : "border-line",
       )}
       {...rest}
@@ -214,13 +249,12 @@ function Devices({ roomId }: { roomId: string }) {
 
   return (
     <section>
-      <h3 className="font-serif text-lg font-semibold">Klucz urządzenia</h3>
-      <p className="mb-3 text-sm text-ink-soft">Ten klucz podajesz urządzeniu przy łączeniu przez Wi-Fi.</p>
+      <p className="mb-4 text-ink-soft">Ten klucz podajesz urządzeniu przy łączeniu przez Wi-Fi.</p>
       {error && <p className="rounded-lg bg-high-wash px-3 py-2 text-sm text-high">{error}</p>}
       {!devices && !error && <p className="text-sm text-ink-faint">Wczytuję…</p>}
       <ul className="space-y-3">
         {devices?.map((d) => (
-          <li key={d.id} className="rounded-xl border border-line bg-card p-4">
+          <li key={d.id} className="rounded-2xl bg-card p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="font-medium">{d.name}</p>
               <p className="text-xs text-ink-faint">ostatnio: {relativeTime(d.last_seen_at, now)}</p>
@@ -233,7 +267,7 @@ function Devices({ roomId }: { roomId: string }) {
                 {shown[d.id] ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
               </button>
               <button type="button" className="rounded-lg p-1.5 hover:bg-paper-deep" aria-label="Kopiuj klucz" onClick={() => copy(d.api_key, d.id)}>
-                {copied === d.id ? <Check className="size-4 text-gold-deep" /> : <Copy className="size-4" />}
+                {copied === d.id ? <Check className="size-4 text-gold" /> : <Copy className="size-4" />}
               </button>
             </div>
             <button
@@ -276,26 +310,25 @@ function ReportSender({ roomId }: { roomId: string }) {
 
   return (
     <section>
-      <h3 className="font-serif text-lg font-semibold">Raport na Slacka</h3>
-      <p className="mb-3 text-sm text-ink-soft">Indeks równowagi, średnie i % czasu w złotym środku dla każdej wagi.</p>
+      <p className="mb-4 text-ink-soft">Raport na Slacka: Indeks równowagi, średnie i % czasu w złotym środku dla każdej wagi.</p>
       <div className="flex flex-wrap items-center gap-3">
         <label htmlFor="report-hours" className="sr-only">Zakres raportu</label>
         <select
           id="report-hours"
           value={hours}
           onChange={(e) => setHours(Number(e.target.value))}
-          className="rounded-full border border-line bg-card px-3 py-2 text-sm"
+          className="h-11 rounded-full border border-line bg-card px-4 text-[15px]"
         >
           <option value={1}>ostatnia godzina</option>
           <option value={6}>ostatnie 6 h</option>
           <option value={24}>ostatnie 24 h</option>
           <option value={168}>ostatni tydzień</option>
         </select>
-        <Button variant="gold" onClick={send} disabled={busy}>
-          <Send className="size-4" /> {busy ? "Wysyłam…" : "Wyślij raport na Slacka"}
+        <Button variant="primary" onClick={send} disabled={busy} className="h-11 rounded-full px-6 text-[15px]">
+          <Send className="size-4" /> {busy ? "Wysyłam…" : "Wyślij raport"}
         </Button>
       </div>
-      {msg && <p className={cx("mt-3 text-sm", msg.ok ? "text-gold-deep" : "text-high")}>{msg.text}</p>}
+      {msg && <p className={cx("mt-3 text-sm", msg.ok ? "text-gold" : "text-high")}>{msg.text}</p>}
     </section>
   );
 }

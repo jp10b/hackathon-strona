@@ -11,10 +11,10 @@ const KIND: Record<EventKind, { icon: typeof Bell; className: string; label: str
   info: { icon: Bell, className: "bg-paper-deep text-ink", label: "Informacja" },
 };
 
-export function EventLog({ events, now }: { events: RoomEvent[]; now: number }) {
+export function EventLog({ events, now, title = "Dziennik zdarzeń" }: { events: RoomEvent[]; now: number; title?: string }) {
   return (
     <section className="border-b border-line p-5 last:border-b-0">
-      <SectionTitle aside={<span className="text-sm text-ink-faint">ostatnie {events.length}</span>}>Dziennik zdarzeń</SectionTitle>
+      <SectionTitle aside={<span className="text-sm text-ink-faint">ostatnie {events.length}</span>}>{title}</SectionTitle>
       {events.length === 0 ? (
         <p className="py-6 text-center text-sm text-ink-faint">Cisza i spokój – jeszcze żadnych zdarzeń.</p>
       ) : (

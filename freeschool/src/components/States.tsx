@@ -76,7 +76,7 @@ export function WaitingForData({ apiKeyHint }: { apiKeyHint: string }) {
         <Radio className="size-6 animate-pulse" />
       </div>
       <div className="min-w-0 flex-1">
-        <h2 className="font-serif text-2xl font-semibold">Czekam na pierwszy odczyt z ESP32…</h2>
+        <h2 className="font-serif text-2xl font-semibold">Czekam na pierwszy odczyt z Arduino Nano…</h2>
         <p className="mt-1 text-ink-soft">
           Podłącz urządzenie albo uruchom symulator w drugim terminalu (klucz znajdziesz w Ustawieniach → Urządzenia):
         </p>

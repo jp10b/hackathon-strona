@@ -10,7 +10,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import type { IngestResponse, RoomState, Settings } from "@/lib/types";
 import { getWeather } from "@/lib/weather";
 
-/** Co ile sekund ESP32 ma wysłać kolejny odczyt */
+/** Co ile sekund Arduino Nano ma wysłać kolejny odczyt */
 const NEXT_IN_S = 10;
 
 const num = (min: number, max: number) => z.number().min(min).max(max).nullish();
@@ -97,7 +97,7 @@ export const POST = handle(async (request: NextRequest) => {
       }),
   ]);
 
-  // Zdarzenia i Slack po wysłaniu odpowiedzi – ESP32 nie czeka
+  // Zdarzenia i Slack po wysłaniu odpowiedzi – Arduino Nano nie czeka
   after(async () => {
     try {
       await processEvents(db, {

@@ -1,6 +1,6 @@
 # ⚖️ freeschool
 
-System IoT, który pilnuje **złotego środka** w klasie. ESP32 z czujnikami co 10 s wysyła odczyty do API, a backend decyduje, co zrobić: otworzyć okno, wyłączyć ogrzewanie, przysłonić żaluzje albo dać sygnał przerwy. Nauczyciel widzi wszystko na żywo na dashboardzie i dostaje alerty oraz raporty na Slacku.
+System IoT, który pilnuje **złotego środka** w klasie. Arduino Nano z czujnikami co 10 s wysyła odczyty do API, a backend decyduje, co zrobić: otworzyć okno, wyłączyć ogrzewanie, przysłonić żaluzje albo dać sygnał przerwy. Nauczyciel widzi wszystko na żywo na dashboardzie i dostaje alerty oraz raporty na Slacku.
 
 Każdy parametr ma dwie skrajności i złoty środek pośrodku:
 
@@ -18,7 +18,7 @@ Każdy parametr ma dwie skrajności i złoty środek pośrodku:
 **Stack:** Next.js 16 (App Router, TypeScript, Cache Components), Tailwind CSS 4, three.js + react-three-fiber (makieta 3D), Supabase (Postgres, Realtime, RLS), zod, Recharts, lucide-react, Vercel (cron), Slack Incoming Webhook.
 
 ```
-ESP32 ──POST /api/ingest──▶ Next.js API ──▶ decide() ──▶ Supabase (readings, room_state, events)
+Arduino Nano ──POST /api/ingest──▶ Next.js API ──▶ decide() ──▶ Supabase (readings, room_state, events)
    ◀── actuators + signals ──┘        └── after(): zdarzenia + Slack       │ Realtime
                                                                             ▼
                                                      Dashboard (klucz publishable, tylko odczyt)
@@ -94,7 +94,7 @@ npm run lint
 npm run build
 ```
 
-## 4. Symulator ESP32
+## 4. Symulator Arduino Nano
 
 Symulator nie potrzebuje żadnych zależności. Generuje płynnie dryfujące odczyty i **stosuje komendy z odpowiedzi serwera**, więc widać pętlę sprzężenia zwrotnego: po otwarciu okna CO₂ spada, ogrzewanie podnosi temperaturę, a żaluzje zmniejszają natężenie światła.
 
@@ -123,7 +123,7 @@ Pomysł na demo: uruchom `--scenario stuffy` i obserwuj, jak waga przechyla się
 
 ### Pogoda i wentylator (Open-Meteo)
 
-Backend pobiera pogodę na zewnątrz z [Open-Meteo](https://open-meteo.com) (bez klucza API). Wynik trzyma w pamięci przez 10 minut, więc ESP32 może pytać często. Domyślna lokalizacja to Warszawa; inną ustawisz przez `WEATHER_LAT` / `WEATHER_LON`.
+Backend pobiera pogodę na zewnątrz z [Open-Meteo](https://open-meteo.com) (bez klucza API). Wynik trzyma w pamięci przez 10 minut, więc Arduino Nano może pytać często. Domyślna lokalizacja to Warszawa; inną ustawisz przez `WEATHER_LAT` / `WEATHER_LON`.
 
 Automat używa pogody tak:
 
@@ -138,7 +138,7 @@ Wentylator gaśnie dopiero poniżej progów z histerezą (`temperature_max − t
 
 **Migracja:** wklej `supabase/migrations/20261212010000_wentylator.sql` w SQL Editorze. Dodaje kolumnę `fan_on`. Bez niej reszta działa, ale stan wentylatora się nie zapisuje, a ręczne sterowanie zwraca 409.
 
-**Endpointy dla ESP32** (wszystkie z nagłówkiem `x-device-key`):
+**Endpointy dla Arduino Nano** (wszystkie z nagłówkiem `x-device-key`):
 
 | Metoda i ścieżka | Do czego |
 | --- | --- |
@@ -152,7 +152,7 @@ curl http://<IP-komputera>:3000/api/commands -H "x-device-key: <klucz>"
 #  "signals":{...},"weather":{"temperature":0.2,"humidity":81,"observed_at":"..."},"next_in_s":5}
 ```
 
-Na ESP32 wentylator steruje się jednym pinem przekaźnika:
+Na Arduino Nano wentylator steruje się jednym pinem przekaźnika:
 
 ```cpp
 digitalWrite(PIN_FAN, doc["actuators"]["fan_on"] ? HIGH : LOW);
@@ -184,11 +184,11 @@ Skrypt czyści scenę, buduje salę i nadpisuje plik `.glb`. Wymiary i pozycje �
 1. Wypchnij repo na GitHub i zaimportuj je w Vercel (**Add New → Project**). Jako **Root Directory** ustaw `freeschool`.
 2. W **Settings → Environment Variables** dodaj wszystkie zmienne z `.env.example`. `APP_URL` ustaw na adres produkcyjny, a `CRON_SECRET` na losowy ciąg (np. `openssl rand -hex 32`).
 3. Zrób deploy. Plik [`vercel.json`](vercel.json) uruchamia `GET /api/report` w dni robocze o 13:00 UTC (`0 13 * * 1-5`). Plan Hobby pozwala na jedno uruchomienie dziennie. Vercel sam dołącza nagłówek `Authorization: Bearer $CRON_SECRET`.
-4. W firmware ESP32 zmień adres na `https://<twoja-domena>/api/ingest`.
+4. W firmware Arduino Nano zmień adres na `https://<twoja-domena>/api/ingest`.
 
 ---
 
-## 6. Kontrakt dla firmware ESP32
+## 6. Kontrakt dla firmware Arduino Nano
 
 ### Request
 
@@ -227,7 +227,7 @@ x-device-key: 3f9a…(64 znaki hex)
 }
 ```
 
-- **`actuators`** to docelowy stan, który ESP32 ma ustawić: przekaźnik okna (siłownik), przekaźnik ogrzewania, serwo żaluzji (0 = odsłonięte, 100 = zasłonięte) i przekaźnik wentylatora (`fan_on`). Komendy wracają w odpowiedzi na ten sam request, bez MQTT. Ręczne sterowanie z panelu dotrze więc przy następnym odczycie.
+- **`actuators`** to docelowy stan, który Arduino Nano ma ustawić: przekaźnik okna (siłownik), przekaźnik ogrzewania, serwo żaluzji (0 = odsłonięte, 100 = zasłonięte) i przekaźnik wentylatora (`fan_on`). Komendy wracają w odpowiedzi na ten sam request, bez MQTT. Ręczne sterowanie z panelu dotrze więc przy następnym odczycie.
 - **`signals.led`** przyjmuje wartości `green`, `yellow` (1 metryka poza normą) lub `red` (2 i więcej). Pasuje np. do diody RGB albo WS2812.
 - **`signals.break`**: zabrzęcz buzzerem lub mrugnij diodą, bo czas na przerwę.
 - **`signals.posture`** przyjmuje `low` (garbienie się), `ok`, `high` albo `null`.
@@ -331,7 +331,7 @@ void loop() {
 
 | Endpoint | Dostęp | Opis |
 |---|---|---|
-| `POST /api/ingest` | `x-device-key` | odczyt z ESP32, zwraca komendy |
+| `POST /api/ingest` | `x-device-key` | odczyt z Arduino Nano, zwraca komendy |
 | `POST /api/control` | panel | `{ room_id, window_open?, heating_on?, blinds_pct?, resume_auto? }` |
 | `PUT /api/settings` | panel | `{ room_id, ...progi }` (walidacja min < max) |
 | `GET /api/devices?room_id=` | panel | urządzenia z kluczami API |
@@ -345,7 +345,7 @@ void loop() {
 
 ```
 supabase/migrations/…_rownowaga.sql   schemat, RLS, RPC, Realtime, seed
-scripts/simulate.mjs                  symulator ESP32
+scripts/simulate.mjs                  symulator Arduino Nano
 src/proxy.ts                          ochrona panelu (Google lub hasło) (Next 16: proxy zamiast middleware)
 src/app/api/*/route.ts                API
 src/app/(dashboard)/dashboard/page.tsx  widok szkoły (makieta 3D)

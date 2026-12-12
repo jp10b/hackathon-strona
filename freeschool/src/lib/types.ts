@@ -112,7 +112,7 @@ export interface Actuators {
   fan_on: boolean;
 }
 
-/** Pogoda na zewnątrz w odpowiedzi dla ESP32 */
+/** Pogoda na zewnątrz w odpowiedzi dla Arduino Nano */
 export interface OutdoorWeather {
   temperature: number;
   humidity: number;
@@ -129,7 +129,7 @@ export interface Signals {
   status: MetricStatuses;
 }
 
-/** Odpowiedź POST /api/ingest – kontrakt z firmware ESP32 */
+/** Odpowiedź POST /api/ingest – kontrakt z firmware Arduino Nano */
 export interface IngestResponse {
   ok: true;
   actuators: Actuators;

@@ -3,7 +3,7 @@ import "server-only";
 /**
  * Pogoda na zewnątrz z Open-Meteo (bez klucza API).
  * Domyślnie Warszawa; inną lokalizację ustawisz przez WEATHER_LAT / WEATHER_LON.
- * Wynik trzymamy w pamięci przez 10 min, żeby nie pytać Open-Meteo przy każdym odczycie ESP32.
+ * Wynik trzymamy w pamięci przez 10 min, żeby nie pytać Open-Meteo przy każdym odczycie Arduino Nano.
  */
 
 export interface Weather {
