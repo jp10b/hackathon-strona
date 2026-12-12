@@ -1,36 +1,279 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ⚖️ Równowaga w sali
 
-## Getting Started
+System IoT, który pilnuje **złotego środka** w klasie. ESP32 z czujnikami co 10 s wysyła odczyty do API, a backend decyduje, co zrobić: otworzyć okno, wyłączyć ogrzewanie, przysłonić żaluzje albo dać sygnał przerwy. Nauczyciel widzi wszystko na żywo na dashboardzie i dostaje alerty oraz raporty na Slacku.
 
-First, run the development server:
+Każdy parametr ma dwie skrajności i złoty środek pośrodku:
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+| Waga | Skrajność 1 (low) | Złoty środek | Skrajność 2 (high) | Czujnik |
+|---|---|---|---|---|
+| Temperatura | Za zimno | Komfort cieplny | Za gorąco | SHT31 / BME280 |
+| Wilgotność | Za sucho | Komfortowa | Za wilgotno | SHT31 / BME280 |
+| Jakość powietrza (CO₂) | – | Świeże powietrze | Duszno, spada koncentracja | SCD40/41 |
+| Hałas | – | Spokojna praca | Za głośno | INMP441 |
+| Światło | Za ciemno | Dobre oświetlenie | Ostre słońce, odblaski | BH1750 / fotorezystor |
+| Ruch i przerwy | Za długo bez ruchu | Rytm: praca i przerwa | Bieganie, chaos | PIR + zegar |
+| Postawa przy ławce | Garbienie się | Dobra odległość | Odchylenie | HC-SR04 |
+| Zatłoczenie sali | Pusto | Właściwa liczba osób | Tłok | 2 czujniki w drzwiach |
+
+**Stack:** Next.js 16 (App Router, TypeScript, Cache Components), Tailwind CSS 4, Supabase (Postgres, Realtime, RLS), zod, Recharts, lucide-react, Vercel (cron), Slack Incoming Webhook.
+
+```
+ESP32 ──POST /api/ingest──▶ Next.js API ──▶ decide() ──▶ Supabase (readings, room_state, events)
+   ◀── actuators + signals ──┘        └── after(): zdarzenia + Slack       │ Realtime
+                                                                            ▼
+                                                     Dashboard (klucz publishable, tylko odczyt)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 1. Supabase
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Załóż projekt na [supabase.com](https://supabase.com) (wystarczy plan Free).
+2. Otwórz **SQL Editor → New query**, wklej całą zawartość pliku
+   [`supabase/migrations/20261212000000_rownowaga.sql`](supabase/migrations/20261212000000_rownowaga.sql) i kliknij **Run**.
+   Migracja tworzy tabele, trigger, funkcje RPC, RLS i Realtime, a także seed: salę „Sala 101” z jednym urządzeniem.
+   Można ją bezpiecznie uruchomić ponownie.
+3. Klucze znajdziesz w **Project Settings → API Keys**:
+   - **Project URL** wpisz do `NEXT_PUBLIC_SUPABASE_URL`,
+   - **Publishable key** (`sb_publishable_…`) do `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Ten klucz trafia do przeglądarki i pozwala tylko czytać,
+   - **Secret key** (`sb_secret_…`) do `SUPABASE_SECRET_KEY`. **Tylko serwer**, nigdy w kodzie klienta ani w repo.
+4. Klucz urządzenia z seeda wyświetlisz w SQL Editorze:
+   ```sql
+   select name, api_key from devices;
+   ```
+   Ten sam klucz zobaczysz też w panelu: **Ustawienia → Urządzenia**.
 
-## Learn More
+> **Bezpieczeństwo:** klucz publishable może tylko **czytać** tabele `rooms, settings, room_state, readings, events` i wywoływać `room_report` oraz `room_history`. Tabela `devices` (z kluczami API) jest dla niego niewidoczna. Wszystkie zapisy idą przez API Next.js z kluczem secret.
 
-To learn more about Next.js, take a look at the following resources:
+## 2. Slack (Incoming Webhook)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. Wejdź na [api.slack.com/apps](https://api.slack.com/apps) → **Create New App → From scratch**. Nazwij aplikację np. „Równowaga” i wybierz workspace.
+2. W menu po lewej wybierz **Incoming Webhooks** i włącz **Activate Incoming Webhooks**.
+3. Kliknij **Add New Webhook to Workspace**, wybierz kanał (np. `#sala-101`) i zatwierdź **Allow**.
+4. Skopiuj adres `https://hooks.slack.com/services/…` do `SLACK_WEBHOOK_URL`.
+5. Test z terminala:
+   ```bash
+   curl -X POST -H 'Content-Type: application/json' -d '{"text":"Równowaga: test ✅"}' "$SLACK_WEBHOOK_URL"
+   ```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Bez `SLACK_WEBHOOK_URL` aplikacja działa normalnie, tylko nic nie wysyła na Slacka.
 
-## Deploy on Vercel
+Na Slacka trafiają:
+- **alerty**: jedna zbiorcza wiadomość ⚠️, gdy wagi wychodzą poza złoty środek. Obowiązuje odstęp `alert_cooldown_min` dla tej samej metryki i skrajności. Alerty można wyłączyć w ustawieniach sali (`slack_alerts`),
+- **raporty**: indeks równowagi, a dla każdej wagi średnia, % czasu w normie i dominująca skrajność, plus liczba alertów. Raport wysyła przycisk w panelu, a codziennie także cron.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## 3. Uruchomienie lokalne
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+cd freeschool
+npm install
+cp .env.example .env.local     # uzupełnij wartości
+npm run dev                    # http://localhost:3000
+```
+
+| Zmienna | Opis |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | URL projektu Supabase |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | klucz publishable (przeglądarka, tylko odczyt) |
+| `SUPABASE_SECRET_KEY` | klucz secret (tylko serwer: ingest, sterowanie, ustawienia) |
+| `SLACK_WEBHOOK_URL` | Incoming Webhook; pusty = bez Slacka |
+| `ADMIN_PASSWORD` | hasło panelu; **pusty = panel otwarty** (wygodne na demo) |
+| `CRON_SECRET` | sekret dla Vercel Cron (`Authorization: Bearer …`) |
+| `APP_URL` | adres panelu (link w wiadomościach na Slacku) |
+
+Inne polecenia:
+
+```bash
+npm test         # testy jednostkowe logiki decide() (Vitest)
+npm run lint
+npm run build
+```
+
+## 4. Symulator ESP32
+
+Symulator nie potrzebuje żadnych zależności. Generuje płynnie dryfujące odczyty i **stosuje komendy z odpowiedzi serwera**, więc widać pętlę sprzężenia zwrotnego: po otwarciu okna CO₂ spada, ogrzewanie podnosi temperaturę, a żaluzje zmniejszają natężenie światła.
+
+```bash
+npm run simulate -- --key <api_key> [--url http://localhost:3000] [--interval 3] [--scenario normal]
+```
+
+| Scenariusz | Co pokazuje |
+|---|---|
+| `normal` | spokojna lekcja, CO₂ powoli rośnie |
+| `stuffy` | duszno, wysokie CO₂, automat otwiera okno |
+| `hot` | za gorąco, otwarte okno i przysłonięte żaluzje |
+| `cold` | za zimno, ogrzewanie się włącza |
+| `noisy` | hałas i dużo ruchu |
+| `sunny` | ostre słońce, żaluzje przysłaniają się krokowo co 25% |
+
+Pomysł na demo: uruchom `--scenario stuffy` i obserwuj, jak waga przechyla się w prawo, automat otwiera okno, a CO₂ wraca do złotego środka. Potem kliknij w panelu „Zamknięte” przy oknie. Symulator odbierze ręczną komendę przy kolejnym odczycie, a znacznik w nagłówku pokaże „Ręcznie do HH:MM”.
+
+> Sygnał przerwy włącza się po `break_after_min` minutach bez ruchu. Na demo ustaw w panelu np. 1 min.
+
+## 5. Deploy na Vercel
+
+1. Wypchnij repo na GitHub i zaimportuj je w Vercel (**Add New → Project**). Jako **Root Directory** ustaw `freeschool`.
+2. W **Settings → Environment Variables** dodaj wszystkie zmienne z `.env.example`. `APP_URL` ustaw na adres produkcyjny, a `CRON_SECRET` na losowy ciąg (np. `openssl rand -hex 32`).
+3. Zrób deploy. Plik [`vercel.json`](vercel.json) uruchamia `GET /api/report` w dni robocze o 13:00 UTC (`0 13 * * 1-5`). Plan Hobby pozwala na jedno uruchomienie dziennie. Vercel sam dołącza nagłówek `Authorization: Bearer $CRON_SECRET`.
+4. W firmware ESP32 zmień adres na `https://<twoja-domena>/api/ingest`.
+
+---
+
+## 6. Kontrakt dla firmware ESP32
+
+### Request
+
+```http
+POST /api/ingest HTTP/1.1
+Host: twoja-domena.vercel.app
+Content-Type: application/json
+x-device-key: 3f9a…(64 znaki hex)
+
+{ "temperature": 23.4, "humidity": 45, "co2": 870, "noise_db": 58, "lux": 420,
+  "motion_level": 35, "distance_cm": 42, "occupancy": 22,
+  "window_open": false, "heating_on": true, "blinds_pct": 0 }
+```
+
+- Wszystkie pola są **opcjonalne**. Wysyłaj tylko te, które mierzysz, bo brak pola oznacza „brak danych”, a nie zero.
+- `window_open`, `heating_on` i `blinds_pct` to stan raportowany przez urządzenie (zapisywany do historii).
+- `motion_level` to 0–100: odsetek czasu z ruchem od ostatniego odczytu (PIR). Jeśli go nie wysyłasz, sygnał przerwy się nie włączy.
+
+### Odpowiedź `200`
+
+```json
+{
+  "ok": true,
+  "actuators": { "window_open": true, "heating_on": false, "blinds_pct": 50 },
+  "signals": {
+    "break": false,
+    "posture": "low",
+    "led": "yellow",
+    "balance": 75,
+    "manual": false,
+    "status": { "temperature": "ok", "humidity": "ok", "co2": "high", "noise_db": "ok",
+                "lux": "ok", "motion_level": "ok", "distance_cm": "low", "occupancy": "ok" }
+  },
+  "next_in_s": 10
+}
+```
+
+- **`actuators`** to docelowy stan, który ESP32 ma ustawić: przekaźnik okna (siłownik), przekaźnik ogrzewania, serwo żaluzji (0 = odsłonięte, 100 = zasłonięte). Komendy wracają w odpowiedzi na ten sam request, bez MQTT. Ręczne sterowanie z panelu dotrze więc przy następnym odczycie.
+- **`signals.led`** przyjmuje wartości `green`, `yellow` (1 metryka poza normą) lub `red` (2 i więcej). Pasuje np. do diody RGB albo WS2812.
+- **`signals.break`**: zabrzęcz buzzerem lub mrugnij diodą, bo czas na przerwę.
+- **`signals.posture`** przyjmuje `low` (garbienie się), `ok`, `high` albo `null`.
+- **`signals.balance`** to indeks równowagi 0–100 (`null`, gdy brak danych). Można go pokazać np. na pierścieniu LED.
+- **`signals.status`** podaje status każdej wagi: `low`, `ok`, `high` albo `null`.
+- **`next_in_s`**: po tylu sekundach wyślij kolejny odczyt.
+
+Błędy: `401` (brak lub zły `x-device-key`), `400` (niepoprawne body, opis w polu `error`), `503` (serwer bez konfiguracji).
+
+### Wskazówki
+
+- **HTTPS** obsłuż przez `WiFiClientSecure`. Na hackathonie wystarczy `client.setInsecure()` (bez weryfikacji certyfikatu). W produkcji wgraj certyfikat root CA (`setCACert`).
+- **JSON** buduj i parsuj biblioteką **ArduinoJson** (v7).
+- **Częstotliwość**: wysyłka co 10 s (`next_in_s`). Między wysyłkami uśredniaj pomiary, np. hałas jako średnie dB, a ruch jako % czasu z aktywnym PIR.
+- Po zerwaniu Wi-Fi zostaw ostatni znany stan elementów wykonawczych i próbuj dalej.
+
+```cpp
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include <ArduinoJson.h>
+
+const char* WIFI_SSID = "…";
+const char* WIFI_PASS = "…";
+const char* API_URL   = "https://twoja-domena.vercel.app/api/ingest";
+const char* API_KEY   = "…64 znaki hex…";
+
+bool windowOpen = false, heatingOn = false;
+int blindsPct = 0;
+uint32_t nextInMs = 10000;
+
+void setup() {
+  Serial.begin(115200);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  while (WiFi.status() != WL_CONNECTED) delay(300);
+}
+
+void loop() {
+  JsonDocument req;
+  req["temperature"] = 23.4;          // ← odczyty z czujników
+  req["humidity"]    = 45;
+  req["co2"]         = 870;
+  req["lux"]         = 420;
+  req["window_open"] = windowOpen;    // stan raportowany
+  req["heating_on"]  = heatingOn;
+  req["blinds_pct"]  = blindsPct;
+  String body;
+  serializeJson(req, body);
+
+  WiFiClientSecure client;
+  client.setInsecure();               // hackathon: bez weryfikacji certyfikatu
+  HTTPClient http;
+  http.begin(client, API_URL);
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("x-device-key", API_KEY);
+  int code = http.POST(body);
+
+  if (code == 200) {
+    JsonDocument res;
+    if (!deserializeJson(res, http.getString())) {
+      windowOpen = res["actuators"]["window_open"];
+      heatingOn  = res["actuators"]["heating_on"];
+      blindsPct  = res["actuators"]["blinds_pct"];
+      const char* led = res["signals"]["led"];       // "green" | "yellow" | "red"
+      bool takeBreak  = res["signals"]["break"];
+      nextInMs = (res["next_in_s"] | 10) * 1000;
+      // TODO: ustaw przekaźniki, serwo żaluzji, diodę LED i buzzer
+    }
+  } else {
+    Serial.printf("HTTP %d\n", code);
+  }
+  http.end();
+  delay(nextInMs);
+}
+```
+
+---
+
+## 7. Jak automat podejmuje decyzje (`src/lib/balance.ts`)
+
+`decide()` jest czystą funkcją, bez bazy i bez sieci, pokrytą testami w `src/lib/balance.test.ts`.
+
+- **Tryb ręczny**: gdy `auto_mode` jest wyłączone albo trwa `override_until` (ręczne sterowanie z panelu), automat niczego nie przestawia, tylko liczy statusy i sygnały.
+- **Okno** działa z histerezą, żeby nie „mrugało”:
+  - otwiera się, gdy `co2 > co2_max` lub `temperatura > temperature_max`;
+  - zamyka się, gdy CO₂ spadnie poniżej `co2_max − co2_hyst` **i** temperatura poniżej `temperature_max − temperature_hyst`, albo gdy jest za zimno, a CO₂ nie jest za wysokie.
+- **Ogrzewanie** nigdy nie działa przy otwartym oknie. Włącza się poniżej `temperature_min`, a wyłącza powyżej `temperature_min + temperature_hyst`.
+- **Żaluzje** przesuwają się krokowo co 25%: przysłaniają się przy `lux > lux_max` i odsłaniają przy `lux < lux_min`.
+- **Przerwa** włącza się, gdy liczba minut bez ruchu osiągnie `break_after_min`. **Postawa** to status `distance_cm`.
+- **Indeks równowagi** to odsetek wag (z danymi) w złotym środku. **LED**: 0 wag poza normą daje 🟢, 1 daje 🟡, 2 i więcej 🔴.
+
+## 8. API (skrót)
+
+| Endpoint | Dostęp | Opis |
+|---|---|---|
+| `POST /api/ingest` | `x-device-key` | odczyt z ESP32, zwraca komendy |
+| `POST /api/control` | panel | `{ room_id, window_open?, heating_on?, blinds_pct?, resume_auto? }` |
+| `PUT /api/settings` | panel | `{ room_id, ...progi }` (walidacja min < max) |
+| `GET /api/devices?room_id=` | panel | urządzenia z kluczami API |
+| `POST /api/rooms` | panel | `{ name }` tworzy salę i urządzenie, zwraca `api_key` |
+| `GET /api/report` | Bearer `CRON_SECRET` lub panel | raport 24 h dla wszystkich sal na Slacka |
+| `POST /api/report` | panel | `{ room_id, hours }` raport jednej sali na Slacka |
+| `POST /api/login`, `/api/logout` | publiczne | cookie `rw_auth` (httpOnly) |
+| `GET /api/health` | panel | co jest skonfigurowane po stronie serwera |
+
+## 9. Struktura
+
+```
+supabase/migrations/…_rownowaga.sql   schemat, RLS, RPC, Realtime, seed
+scripts/simulate.mjs                  symulator ESP32
+src/proxy.ts                          ochrona hasłem (Next 16: proxy zamiast middleware)
+src/app/api/*/route.ts                API
+src/app/page.tsx, login/              dashboard i logowanie
+src/components/                       BalanceScale (waga SVG), MetricCard, HistoryChart, Controls, EventLog, SettingsPanel…
+src/hooks/useRoomData.ts              Realtime + polling 15 s
+src/lib/metrics.ts                    metadane wag (jedno źródło prawdy)
+src/lib/balance.ts                    decide()
+src/lib/slack.ts, report.ts, events.ts
+```
