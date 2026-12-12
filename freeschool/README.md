@@ -322,6 +322,7 @@ void loop() {
 - **Okno** działa z histerezą, żeby nie „mrugało”:
   - otwiera się, gdy `co2 > co2_max` lub `temperatura > temperature_max`;
   - zamyka się, gdy CO₂ spadnie poniżej `co2_max − co2_hyst` **i** temperatura poniżej `temperature_max − temperature_hyst`, albo gdy jest za zimno, a CO₂ nie jest za wysokie.
+- **Deszcz i smog** mają pierwszeństwo, tak jak w stacji (deszcz > smog > zimno > duszno). Przy deszczu (Open-Meteo albo czujnik stacji) lub smogu (PM2.5 > 25 µg/m³ albo PM10 > 50 µg/m³, albo symulacja) okno zostaje zamknięte, a wietrzenie przejmuje wentylator.
 - **Ogrzewanie** nigdy nie działa przy otwartym oknie. Włącza się poniżej `temperature_min`, a wyłącza powyżej `temperature_min + temperature_hyst`.
 - **Żaluzje** przesuwają się krokowo co 25%: przysłaniają się przy `lux > lux_max` i odsłaniają przy `lux < lux_min`.
 - **Przerwa** włącza się, gdy liczba minut bez ruchu osiągnie `break_after_min`. **Postawa** to status `distance_cm`.
@@ -332,6 +333,11 @@ void loop() {
 | Endpoint | Dostęp | Opis |
 |---|---|---|
 | `POST /api/ingest` | `x-device-key` | odczyt z Arduino Nano, zwraca komendy |
+| `GET /api/commands` | `x-device-key` | same komendy, bez odczytu (JSON) |
+| `POST /api/pomiary` | `x-device-key` albo `?key=` | płytki zespołu sprzętowego: linie `S,…`/`O,…` albo JSON stacji, zwraca `K,…` |
+| `GET /api/wykonawca` | `x-device-key` albo `?key=` | wykonawca ESP8266 przez HTTP: `K,<grzanie>,<okno>,<wentylator>,<przerwa>` |
+| `GET /api/zewnatrz` | publiczne | smog, deszcz i temperatura za oknem (płaski JSON < 500 B) |
+| `POST /api/zewnatrz` | panel | `{ symuluj_smog: true/false }`: pokaz dla jury, gaśnie sam po 15 min |
 | `POST /api/control` | panel | `{ room_id, window_open?, heating_on?, blinds_pct?, resume_auto? }` |
 | `PUT /api/settings` | panel | `{ room_id, ...progi }` (walidacja min < max) |
 | `GET /api/devices?room_id=` | panel | urządzenia z kluczami API |
@@ -341,11 +347,68 @@ void loop() {
 | `POST /api/login`, `/api/logout` | publiczne | cookie `rw_auth` (httpOnly) |
 | `GET /api/health` | panel | co jest skonfigurowane po stronie serwera |
 
-## 9. Struktura
+## 9. Sprzęt zespołu sprzętowego (UNO R4, Nano 33 BLE, ESP8266)
+
+Kod płytek: [Jakub-Sie/Hackathon-12.12.2026-hardware](https://github.com/Jakub-Sie/Hackathon-12.12.2026-hardware), gałąź `main` (stacja, most, ekran) i gałąź `jakub` (wykonawca).
+
+```
+opaska Nano 33 BLE ──BLE──► stacja Nano 33 BLE ──UART──► most ESP8266 ──UDP──► UNO R4 + TFT (sieć RownowagaKlasy, bez internetu)
+                                                                               │ USB
+wykonawca ESP8266 ──UDP „E”──► UNO R4 ──► „K,…”                                 ▼
+(nagrzewnica D1, silnik okna D2/D3)                                  scripts/most.mjs na laptopie ──HTTP──► /api/pomiary
+```
+
+UNO tworzy własną sieć bez internetu, więc z serwerem łączy się **kablem USB** (ten sam, który je zasila). Ekran już teraz wypisuje na USB każdą linię `S,…`/`O,…`. Most na laptopie co 5 s wysyła ostatnie linie na serwer i odsyła do UNO odpowiedź serwera `K,<grzanie>,<okno>,<wentylator>,<przerwa>`. Kiedy wykonawca pyta UNO (`E`), dostaje tę linię. Wykonawca czyta dwa pierwsze pola, tak jak dotąd, a dalsze pola pomija.
+
+```bash
+# 1. klucz urządzenia: panel → sala → Podłącz urządzenie (albo GET /api/devices?room_id=…)
+npm run most -- --list                                   # znajdź port UNO, np. /dev/cu.usbmodem1101
+npm run most -- --serial /dev/cu.usbmodem1101 --key <klucz>
+# laptop w sieci RownowagaKlasy (internet np. z telefonu po USB) zamiast kabla do UNO:
+npm run most -- --udp --key <klucz> --url http://localhost:3000
+```
+
+**Na UNO trzeba wgrać poprawiony ekran:** `firmware/uno_r4_ekran/main.cpp` zastępuje `src/ekran/main.cpp`. Jest też łatka `firmware/ekran-serwer.patch` (do zastosowania przez `git apply`, względem `cc14ecd`). Wgranie: `pio run -e uno_r4_ekran -t upload`. Bez poprawki pomiary i tak trafiają na serwer, ale wykonawca nie dostanie poleceń.
+
+Co dodaje poprawka:
+- odbiór linii `K` z USB oraz z UDP;
+- odpowiedź na `E` wykonawcy;
+- zieloną kropkę w nagłówku, gdy przychodzą polecenia z serwera;
+- linię „okno” na ekranie, która pokazuje to, co faktycznie robi wykonawca.
+
+Gdy serwer milczy dłużej niż 15 s, UNO steruje samo: okno tak, jak zdecydowała stacja, a nagrzewnica poniżej 19 °C (wyłącza się powyżej 20,5 °C).
+
+**Jak serwer czyta dane płytek** (`src/lib/hardware.ts`, testy w `hardware.test.ts`):
+
+| Płytka | Backend |
+|---|---|
+| `S`: temperatura ×10, wilgotność (`-999`/`-1` = brak) | `temperature`, `humidity` |
+| waga gwaru −100…+100 (stacja mierzy % czasu z dźwiękiem, nie dB) | `noise_db` przeskalowany do progów sali: ±35 to granice złotego środka, więc „OK” na ekranie UNO i „w normie” w panelu znaczą to samo |
+| JSON: `gaz_wzrost` (centrala z czujnikiem gazu) | ekwiwalent `co2`: próg gazu 80 odpowiada `co2_max` |
+| `O`: aktywność % opasek | `motion_level` (średnia) |
+| `O`: sekundy bezruchu | minuty bez ruchu, z których bierze się sygnał przerwy |
+| JSON: `deszcz` | okno zostaje zamknięte |
+
+Linie przekłamane na przewodzie (np. `O,,-90,…`) są odrzucane. Płytki nadają co sekundę, a serwer zapisuje co najwyżej jeden odczyt na 3 s. Częstsze zapytania dostają same polecenia.
+
+**Bez sprzętu:** symulator zespołu sprzętowego działa bez zmian: `python3 narzedzia/symulator_stacji.py --url "http://localhost:3000/api/pomiary?key=<klucz>"` (sprawdza też `GET /api/zewnatrz`).
+
+```bash
+# szybki test ręczny
+printf 'S,262,45,250,-70,60,1,duszno\nO,1,40,70,0,500,90,32000\n' | \
+  curl -s -X POST -H "x-device-key: $KEY" --data-binary @- localhost:3000/api/pomiary   # → K,0,1,1,0
+curl -s localhost:3000/api/zewnatrz
+curl -s -X POST -H 'content-type: application/json' -d '{"symuluj_smog":true}' localhost:3000/api/zewnatrz
+```
+
+## 10. Struktura
 
 ```
 supabase/migrations/…_rownowaga.sql   schemat, RLS, RPC, Realtime, seed
 scripts/simulate.mjs                  symulator Arduino Nano
+scripts/most.mjs                      most UNO R4 (USB albo UDP) ↔ /api/pomiary
+firmware/                             poprawka ekranu UNO R4 dla repo sprzętowego (polecenia z serwera)
+src/lib/hardware.ts                   linie S/O i JSON stacji → odczyty, linia K
 src/proxy.ts                          ochrona panelu (Google lub hasło) (Next 16: proxy zamiast middleware)
 src/app/api/*/route.ts                API
 src/app/(dashboard)/dashboard/page.tsx  widok szkoły (makieta 3D)

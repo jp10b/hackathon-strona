@@ -5,7 +5,18 @@ import { AUTH_COOKIE, isAuthorizedCookie } from "@/lib/auth";
  * Ścieżki bez logowania do panelu. Endpointy dla Arduino Nano (ingest, commands, weather)
  * same sprawdzają x-device-key; /api/report sprawdza Bearer CRON_SECRET albo cookie.
  */
-const PUBLIC_PATHS = ["/login", "/api/login", "/api/ingest", "/api/commands", "/api/weather", "/api/report"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/api/login",
+  "/api/ingest",
+  "/api/commands",
+  "/api/weather",
+  "/api/report",
+  // płytki zespołu sprzętowego (klucz urządzenia sprawdzają same trasy; zewnatrz to dane publiczne)
+  "/api/pomiary",
+  "/api/wykonawca",
+  "/api/zewnatrz",
+];
 
 /** Adres z ?next=, ale tylko w obrębie tej aplikacji; w innym razie panel. */
 function afterLogin(request: NextRequest): URL {

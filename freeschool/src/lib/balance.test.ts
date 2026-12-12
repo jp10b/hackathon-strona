@@ -283,3 +283,27 @@ describe("pogoda i wentylator", () => {
     expect(d.actuators.fan_on).toBe(false);
   });
 });
+
+describe("smog i deszcz", () => {
+  it("smog: wysokie CO₂ nie otwiera okna, działa wentylator", () => {
+    const d = run({ values: { temperature: 22, co2: 1400 }, weather: { temperature: 5, humidity: 80, smog: true } });
+    expect(d.actuators.window_open).toBe(false);
+    expect(d.actuators.fan_on).toBe(true);
+    expect(d.actions.map((a) => a.message)).toContain("Włączam wentylator – smog na zewnątrz, okno zostaje zamknięte");
+  });
+
+  it("deszcz zamyka otwarte okno (pierwszeństwo przed smogiem)", () => {
+    const d = run({
+      values: { temperature: 26, co2: 1400 },
+      weather: { temperature: 12, humidity: 90, rain: true, smog: true },
+      state: { window_open: true },
+    });
+    expect(d.actuators.window_open).toBe(false);
+    expect(d.actions[0].message).toBe("Zamykam okno – pada deszcz");
+  });
+
+  it("bez smogu i deszczu wietrzy normalnie", () => {
+    const d = run({ values: { co2: 1400 }, weather: { temperature: 10, humidity: 60, smog: false, rain: false } });
+    expect(d.actuators.window_open).toBe(true);
+  });
+});

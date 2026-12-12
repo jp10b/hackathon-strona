@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
-    "simulate": "node scripts/simulate.mjs"
+    "simulate": "node scripts/simulate.mjs",
+    "most": "node scripts/most.mjs"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.1",

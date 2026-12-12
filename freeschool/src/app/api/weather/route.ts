@@ -1,6 +1,6 @@
 import { connection, NextResponse, type NextRequest } from "next/server";
 import { handle, isAdmin, jsonError } from "@/lib/api";
-import { deviceFromRequest } from "@/lib/device";
+import { deviceFromRequest, deviceKey } from "@/lib/device";
 import { getWeather } from "@/lib/weather";
 
 /**
@@ -9,7 +9,7 @@ import { getWeather } from "@/lib/weather";
  */
 export const GET = handle(async (request: NextRequest) => {
   await connection();
-  const allowed = request.headers.get("x-device-key") ? Boolean(await deviceFromRequest(request)) : await isAdmin(request);
+  const allowed = deviceKey(request) ? Boolean(await deviceFromRequest(request)) : await isAdmin(request);
   if (!allowed) return jsonError(401, "Podaj x-device-key albo zaloguj się do panelu");
 
   const weather = await getWeather();

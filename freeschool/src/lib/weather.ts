@@ -11,6 +11,8 @@ export interface Weather {
   temperature: number;
   /** Wilgotność na zewnątrz [%] */
   humidity: number;
+  /** Opad w ostatnim kwadransie [mm]; null, gdy Open-Meteo go nie podało */
+  precipitation: number | null;
   /** Czas pomiaru Open-Meteo (ISO, UTC) */
   observed_at: string;
   /** Prognoza temperatury na najbliższe godziny */
@@ -26,7 +28,7 @@ const FORECAST_HOURS = 12;
 let cache: { at: number; key: string; value: Weather } | null = null;
 let inflight: Promise<Weather | null> | null = null;
 
-function location() {
+export function location() {
   const lat = Number(process.env.WEATHER_LAT ?? 52.23);
   const lon = Number(process.env.WEATHER_LON ?? 21.01);
   return { lat: Number.isFinite(lat) ? lat : 52.23, lon: Number.isFinite(lon) ? lon : 21.01 };
@@ -37,7 +39,7 @@ export function weatherUrl(): string {
   const params = new URLSearchParams({
     latitude: String(lat),
     longitude: String(lon),
-    current: "temperature_2m,relative_humidity_2m",
+    current: "temperature_2m,relative_humidity_2m,precipitation",
     hourly: "temperature_2m",
     timezone: "Europe/Warsaw",
     forecast_days: "2",
@@ -49,7 +51,7 @@ interface OpenMeteoResponse {
   latitude: number;
   longitude: number;
   utc_offset_seconds: number;
-  current?: { time: string; temperature_2m: number; relative_humidity_2m: number };
+  current?: { time: string; temperature_2m: number; relative_humidity_2m: number; precipitation?: number };
   hourly?: { time: string[]; temperature_2m: number[] };
 }
 
@@ -72,6 +74,7 @@ export function parseOpenMeteo(json: OpenMeteoResponse, now = new Date()): Weath
   return {
     temperature: c.temperature_2m,
     humidity: c.relative_humidity_2m,
+    precipitation: typeof c.precipitation === "number" ? c.precipitation : null,
     observed_at: toIso(c.time, off),
     forecast,
     latitude: json.latitude,

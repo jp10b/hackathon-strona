@@ -21,8 +21,12 @@ export type DecideState = Pick<RoomState, "window_open" | "heating_on" | "blinds
 
 /** Pogoda na zewnątrz (Open-Meteo); null = brak danych */
 export interface DecideWeather {
-  temperature: number;
-  humidity: number;
+  temperature: number | null;
+  humidity: number | null;
+  /** Smog za oknem (Open-Meteo Air Quality albo symulacja) – okno zostaje zamknięte */
+  smog?: boolean;
+  /** Pada (Open-Meteo albo czujnik deszczu stacji) – okno zostaje zamknięte */
+  rain?: boolean;
 }
 
 export interface DecideInput {
@@ -121,9 +125,11 @@ export function decide({ values, settings: s, state, now, minutesWithoutMotion, 
   // czy otwarte okno ochłodzi salę? (bez danych pogodowych zakładamy, że tak)
   const outsideCooler = outside === null || temp === null || outside < temp - OUTDOOR_COOLER_BY;
   const heatNeedsWindow = tempHigh && outsideCooler;
+  // deszcz i smog mają pierwszeństwo przed wietrzeniem (jak w stacji: deszcz > smog > zimno > duszno)
+  const blocked = weather?.rain ? "pada deszcz" : weather?.smog ? "smog na zewnątrz" : null;
 
   if (!actuators.window_open) {
-    if (co2High || heatNeedsWindow) {
+    if ((co2High || heatNeedsWindow) && !blocked) {
       actuators.window_open = true;
       actions.push({
         actuator: "window_open",
@@ -138,7 +144,10 @@ export function decide({ values, settings: s, state, now, minutesWithoutMotion, 
     const tooCold = temp !== null && temp < s.temperature_min && !co2High;
     const warmerOutside = tempHigh && !outsideCooler && !co2High;
 
-    if (tooCold) {
+    if (blocked) {
+      actuators.window_open = false;
+      actions.push({ actuator: "window_open", message: `Zamykam okno – ${blocked}` });
+    } else if (tooCold) {
       actuators.window_open = false;
       actions.push({
         actuator: "window_open",
@@ -190,7 +199,9 @@ export function decide({ values, settings: s, state, now, minutesWithoutMotion, 
     actuators.fan_on = true;
     actions.push({
       actuator: "fan_on",
-      message: tempHigh
+      message: blocked
+        ? `Włączam wentylator – ${blocked}, okno zostaje zamknięte`
+        : tempHigh
         ? !outsideCooler
           ? `Włączam wentylator – na zewnątrz cieplej (${formatValue("temperature", outside)}), okno nie pomoże`
           : `Włączam wentylator – za gorąco (${formatValue("temperature", temp)})`
