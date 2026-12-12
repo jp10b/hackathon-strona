@@ -138,8 +138,9 @@ function listPorts() {
 
 function openSerial(path, baud, onData) {
   const flag = process.platform === "darwin" ? "-f" : "-F";
-  execFileSync("stty", [flag, path, String(baud), "raw", "-echo", "-hupcl", "clocal"]);
+  // najpierw otwieramy port: macOS przywraca domyślne ustawienia, gdy port nie jest nigdzie otwarty
   const fd = fs.openSync(path, fs.constants.O_RDWR | fs.constants.O_NOCTTY);
+  execFileSync("stty", [flag, path, String(baud), "raw", "-echo", "-hupcl", "clocal"]);
   const input = fs.createReadStream(null, { fd, autoClose: false, highWaterMark: 256 });
   let buf = "";
   input.on("data", (chunk) => {
